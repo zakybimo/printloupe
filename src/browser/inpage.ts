@@ -116,7 +116,9 @@ export function collectFacts(limit: number): { elements: ElementFacts[]; overflo
     if (root instanceof ShadowRoot) return `${groupOf(root.host)} >>> ${element.localName}`;
     if (element === document.body || element === document.documentElement) return element.localName;
     if (element.id && matches(root, `#${CSS.escape(element.id)}`) === 1) return `#${CSS.escape(element.id)}`;
-    const name = [...element.classList].find((token) => !UTILITY.test(token));
+    // Classes on table cells are usually about alignment, and shared by headers and body cells.
+    const cell = element.localName === 'th' || element.localName === 'td';
+    const name = cell ? undefined : [...element.classList].find((token) => !UTILITY.test(token));
     if (name) return `.${CSS.escape(name)}`;
     if (NAMED_TAGS.has(element.tagName)) {
       for (let scope = element.parentElement; scope && scope !== document.body; scope = scope.parentElement) {

@@ -82,6 +82,8 @@ export interface Inspection {
 
 export interface PatchResult {
   css: string;
+  /** Problems the first version of the patch caused by moving content, already handled in `css`. */
+  followUps: Finding[];
   /** Finding ids still reported after rendering with the patch. */
   remaining: string[];
   pages: { paper: PaperName; before: number; after: number }[];

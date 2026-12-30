@@ -80,18 +80,18 @@ function contain(element: ElementFacts): CssRule[] {
   if (element.tag === 'table') {
     return [
       { selector: element.group, declarations: { width: '100%', 'min-width': '0' } },
-      { selector: `${element.group} :is(th, td)`, declarations: { 'white-space': 'normal', 'overflow-wrap': 'anywhere' } },
+      { selector: `${element.group} :is(th, td)`, declarations: { 'white-space': 'normal', 'overflow-wrap': 'break-word' } },
     ];
   }
   const declarations: Record<string, string> = { 'max-width': '100%', 'min-width': '0' };
-  if (element.nowrap || element.spill > 1) Object.assign(declarations, { 'white-space': 'normal', 'overflow-wrap': 'anywhere' });
+  if (element.nowrap || element.spill > 1) Object.assign(declarations, { 'white-space': 'normal', 'overflow-wrap': 'break-word' });
   return [{ selector: element.group, declarations }];
 }
 
 function unscroll(elements: ElementFacts[], index: number): CssRule[] {
   const container = elements[index]!;
   const rules: CssRule[] = [{ selector: container.group, declarations: { overflow: 'visible' } }];
-  if (container.nowrap) Object.assign(rules[0]!.declarations, { 'white-space': 'normal', 'overflow-wrap': 'anywhere' });
+  if (container.nowrap) Object.assign(rules[0]!.declarations, { 'white-space': 'normal', 'overflow-wrap': 'break-word' });
   const wide = elements.find((element, i) => element.rect.width > container.rect.width + 1 && hasAncestor(elements, i, (up) => up === index));
   return wide ? [...rules, ...contain(wide)] : rules;
 }

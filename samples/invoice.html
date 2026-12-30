@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Invoice LH-2041 (sample)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px/20px Arial, Helvetica, sans-serif; color: #1c2b2a; background: #fff; }
+    .invoice { max-width: 760px; margin: 0 auto; padding: 24px; }
+    .masthead { display: flex; justify-content: space-between; height: 92px; }
+    .brand { margin: 0; font-size: 24px; line-height: 28px; letter-spacing: -.02em; color: #0c5c54; }
+    .status { display: inline-block; margin-top: 8px; padding: 4px 14px; border-radius: 4px; background: #b3261e; color: #fff; font-weight: 700; }
+    .meta { text-align: right; }
+    .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; height: 134px; }
+    .parties h2 { margin: 0 0 4px; font-size: 13px; line-height: 20px; color: #55706d; }
+    .items { width: 100%; border-collapse: collapse; }
+    .items th { height: 36px; padding: 0 10px; text-align: left; background: #0c5c54; color: #fff; }
+    .items td { height: 62px; padding: 10px; border-bottom: 1px solid #d5dfdd; vertical-align: top; white-space: nowrap; }
+    .items .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .name { font-weight: 700; }
+    .note { color: #55706d; }
+    .totals { width: 300px; margin: 20px 0 0 auto; }
+    .totals div { display: flex; justify-content: space-between; height: 28px; }
+    .totals .due { font-size: 18px; font-weight: 700; border-top: 2px solid #1c2b2a; padding-top: 6px; }
+    .terms { margin-top: 24px; color: #55706d; }
+
+    @media print {
+      .invoice { max-width: none; padding: 0; page-break-after: always; }
+    }
+  </style>
+</head>
+<body>
+  <main class="invoice">
+    <header class="masthead">
+      <div>
+        <h1 class="brand">Larkspur Hosting</h1>
+        <span class="status">Overdue</span>
+      </div>
+      <div class="meta">
+        <strong>Invoice LH-2041</strong><br>
+        Issued 1 November 2026<br>
+        Due 15 November 2026
+      </div>
+    </header>
+    <section class="parties">
+      <div>
+        <h2>Billed to</h2>
+        Example Robotics GmbH<br>
+        12 Sample Street<br>
+        10115 Berlin
+      </div>
+      <div>
+        <h2>Pay to</h2>
+        Larkspur Hosting Ltd<br>
+        Reference LH-2041<br>
+        accounts@larkspur.example
+      </div>
+    </section>
+    <table class="items">
+      <thead>
+        <tr><th>Service</th><th class="num">Quantity</th><th class="num">Rate (EUR)</th><th class="num">Amount (EUR)</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><div class="name">Cluster nodes, 8 vCPU / 32 GB</div><div class="note">3 nodes in eu-central, reserved for the full month</div></td>
+          <td class="num">2,190 h</td>
+          <td class="num">0.38</td>
+          <td class="num">832.20</td>
+        </tr>
+        <tr>
+          <td><div class="name">Cluster nodes, 4 vCPU / 16 GB</div><div class="note">5 nodes in eu-central, on demand</div></td>
+          <td class="num">3,412 h</td>
+          <td class="num">0.19</td>
+          <td class="num">648.28</td>
+        </tr>
+        <tr>
+          <td><div class="name">Block storage, NVMe</div><div class="note">Average provisioned volume across all nodes</div></td>
+          <td class="num">4,800 GB</td>
+          <td class="num">0.11</td>
+          <td class="num">528.00</td>
+        </tr>
+        <tr>
+          <td><div class="name">Object storage</div><div class="note">Standard class, single region</div></td>
+          <td class="num">11,250 GB</td>
+          <td class="num">0.02</td>
+          <td class="num">225.00</td>
+        </tr>
+        <tr>
+          <td><div class="name">Object storage requests</div><div class="note">PUT, COPY, POST and LIST operations</div></td>
+          <td class="num">42 M</td>
+          <td class="num">4.50</td>
+          <td class="num">189.00</td>
+        </tr>
+        <tr>
+          <td><div class="name">Managed Postgres, primary</div><div class="note">High availability pair with point in time recovery</div></td>
+          <td class="num">730 h</td>
+          <td class="num">0.72</td>
+          <td class="num">525.60</td>
+        </tr>
+        <tr>
+          <td><div class="name">Managed Postgres, read replica</div><div class="note">One replica in eu-west</div></td>
+          <td class="num">730 h</td>
+          <td class="num">0.36</td>
+          <td class="num">262.80</td>
+        </tr>
+        <tr>
+          <td><div class="name">Managed Redis</div><div class="note">6 GB cache with daily snapshots</div></td>
+          <td class="num">730 h</td>
+          <td class="num">0.09</td>
+          <td class="num">65.70</td>
+        </tr>
+        <tr>
+          <td><div class="name">Outbound traffic</div><div class="note">First 10 TB tier, all regions combined</div></td>
+          <td class="num">8,430 GB</td>
+          <td class="num">0.05</td>
+          <td class="num">421.50</td>
+        </tr>
+        <tr>
+          <td><div class="name">Load balancer</div><div class="note">2 instances with TLS termination</div></td>
+          <td class="num">1,460 h</td>
+          <td class="num">0.03</td>
+          <td class="num">43.80</td>
+        </tr>
+        <tr>
+          <td><div class="name">Log retention, 30 days</div><div class="note">Ingested volume after compression</div></td>
+          <td class="num">610 GB</td>
+          <td class="num">0.42</td>
+          <td class="num">256.20</td>
+        </tr>
+        <tr>
+          <td><div class="name">Uptime checks</div><div class="note">25 endpoints at a 1 minute interval</div></td>
+          <td class="num">25</td>
+          <td class="num">1.20</td>
+          <td class="num">30.00</td>
+        </tr>
+        <tr>
+          <td><div class="name">Build minutes</div><div class="note">Linux runners, 4 vCPU</div></td>
+          <td class="num">9,240 min</td>
+          <td class="num">0.01</td>
+          <td class="num">92.40</td>
+        </tr>
+        <tr>
+          <td><div class="name">Container registry</div><div class="note">Private images including geo replication</div></td>
+          <td class="num">180 GB</td>
+          <td class="num">0.10</td>
+          <td class="num">18.00</td>
+        </tr>
+        <tr>
+          <td><div class="name">Secrets manager</div><div class="note">Active secret versions</div></td>
+          <td class="num">64</td>
+          <td class="num">0.40</td>
+          <td class="num">25.60</td>
+        </tr>
+        <tr>
+          <td><div class="name">Support plan, Business</div><div class="note">4 hour response, all days of the week</div></td>
+          <td class="num">1</td>
+          <td class="num">400.00</td>
+          <td class="num">400.00</td>
+        </tr>
+      </tbody>
+    </table>
+    <section class="totals">
+      <div><span>Subtotal</span><span>4,564.08</span></div>
+      <div><span>VAT 19%</span><span>867.18</span></div>
+      <div class="due"><span>Amount due</span><span>EUR 5,431.26</span></div>
+    </section>
+    <p class="terms">This is a sample document that ships with printloupe. No service was provided.</p>
+  </main>
+  <footer class="page-end"></footer>
+</body>
+</html>

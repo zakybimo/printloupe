@@ -28,6 +28,15 @@ export interface Audit {
   crossPaper: Finding[];
 }
 
+export interface Solution {
+  css: string;
+  followUps: Finding[];
+  after: Audit;
+}
+
+/** Moving content can push a heading or row onto a page break, so a patch gets a few passes to settle. */
+const PATCH_PASSES = 3;
+
 /** One headless browser and PDF engine, reused for every render. */
 export class Session {
   private constructor(
@@ -64,12 +73,13 @@ export class Session {
   async check(target: Target, request: AuditRequest): Promise<CheckResult & { audit: Audit }> {
     const before = await this.audit(target, request);
     const findings = allFindings(before);
-    const css = buildPatch(findings);
+    const solution = await this.solve(target, request, findings);
     let patch: CheckResult['patch'] = null;
-    if (css) {
-      const after = await this.audit(target, request, css);
+    if (solution) {
+      const { css, followUps, after } = solution;
       patch = {
         css,
+        followUps,
         remaining: [...new Set(allFindings(after).map(({ id }) => id))],
         pages: before.renders.map(({ inspection }, i) => ({
           paper: inspection.setup.paper,
@@ -89,6 +99,23 @@ export class Session {
       patch,
       audit: before,
     };
+  }
+
+  /** Builds a patch, renders it, and extends it with fixes for anything the render newly breaks. */
+  async solve(target: Target, request: AuditRequest, findings: Finding[]): Promise<Solution | null> {
+    const followUps: Finding[] = [];
+    let css = buildPatch(findings);
+    if (!css) return null;
+    let after = await this.audit(target, request, css);
+    for (let pass = 1; pass < PATCH_PASSES; pass++) {
+      const known = new Set([...findings, ...followUps].map(({ id }) => id));
+      const fresh = allFindings(after).filter(({ id, fix }) => fix && !known.has(id));
+      if (fresh.length === 0) break;
+      followUps.push(...fresh);
+      css = buildPatch([...findings, ...followUps]);
+      after = await this.audit(target, request, css);
+    }
+    return { css, followUps, after };
   }
 
   close(): Promise<void> {

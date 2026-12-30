@@ -10,6 +10,8 @@ export function backgroundLoss(capture: Capture, inkBombs: Set<number>): Hit[] {
   const lost = new Set<number>();
   return elements.flatMap((element, i): Hit[] => {
     const styled = element.background[3] > 0.1 || element.backgroundImage;
+    // Navigation and fixed bars should be hidden, which is a different finding.
+    if (element.chrome || hasAncestor(elements, i, (up) => elements[up]!.chrome !== null)) return [];
     if (!styled || element.keepsBackground || !element.visible || inkBombs.has(i)) return [];
     // print-color-adjust is inherited, so fixing the ancestor fixes this one too.
     if (hasAncestor(elements, i, (up) => lost.has(up))) return [];

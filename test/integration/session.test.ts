@@ -69,6 +69,15 @@ test('long documents that differ by a page are only informational', async () => 
   expect(result.crossPaper[0]).toMatchObject({ severity: 'info', fix: null });
 });
 
+test('a patch that pushes a heading onto a page break fixes that too', async () => {
+  const body = `${spacer(960)}<div class="card" style="border:1px solid">a<br>b<br>c<br>d<br>e</div>${spacer(907)}<h2 class="late">Late</h2><p>${'x<br>'.repeat(9)}</p>`;
+  const result = await check(body);
+  expect(result.papers[0]!.findings.map((f) => f.id)).toEqual(['split-element:.card']);
+  expect(result.patch!.followUps.map((f) => f.id)).toEqual(['orphan-heading:.late']);
+  expect(result.patch!.css).toContain('.late');
+  expect(result.patch!.remaining).toEqual([]);
+});
+
 test('a patch built from chosen fixes leaves the other findings alone', async () => {
   const target = await page('<nav class="n">Menu</nav><main class="m" style="min-height:100vh;border:1px solid">x</main>');
   const request = { papers: ['a4' as const] };

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resume of Robin Example (sample)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px/21px Georgia, "Times New Roman", serif; color: #222; background: #fff; }
+    .resume { max-width: 718px; margin: 0 auto; }
+    h1 { margin: 0; font-size: 34px; line-height: 42px; font-weight: 400; }
+    .contact { margin: 4px 0 22px; padding-bottom: 14px; border-bottom: 1px solid #222; }
+    h2 { margin: 26px 0 10px; font-size: 19px; line-height: 24px; font-weight: 400; color: #7a2e1f; break-after: avoid; }
+    h3 { margin: 0; font-size: 15px; line-height: 21px; }
+    p { margin: 0; }
+    .job { margin-bottom: 18px; break-inside: avoid; }
+    .dates { color: #595959; }
+    ul { margin: 6px 0 0; padding-left: 20px; }
+    .skills { display: grid; grid-template-columns: 130px 1fr; row-gap: 6px; margin: 0; }
+    dt { font-weight: 700; }
+    dd { margin: 0; }
+  </style>
+</head>
+<body>
+  <main class="resume">
+    <h1>Robin Example</h1>
+    <p class="contact">robin@example.com, Rotterdam, portfolio at robin.example</p>
+    <p>Front-end engineer who cares about the parts of a product that end up on paper: invoices, labels, reports and contracts. This is a sample document that ships with printloupe.</p>
+    <section>
+      <h2>Experience</h2>
+      <article class="job">
+        <h3>Senior front-end engineer, Example Analytics</h3>
+        <p class="dates">2023 to now</p>
+        <ul>
+          <li>Own the reporting product, from query builder to PDF export.</li>
+          <li>Moved 40 legacy templates to one print stylesheet with visual tests.</li>
+          <li>Run the weekly accessibility review for three product teams.</li>
+        </ul>
+      </article>
+      <article class="job">
+        <h3>Front-end engineer, Sample Logistics</h3>
+        <p class="dates">2019 to 2023</p>
+        <ul>
+          <li>Built the label and packing slip printing flow used in every warehouse.</li>
+          <li>Replaced a server-side PDF library with headless Chromium.</li>
+          <li>Mentored two junior engineers through their first year.</li>
+        </ul>
+      </article>
+      <article class="job">
+        <h3>Web developer, Placeholder Studio</h3>
+        <p class="dates">2016 to 2019</p>
+        <ul>
+          <li>Delivered marketing sites and small shops for local clients.</li>
+          <li>Set up shared components and a release checklist for the team.</li>
+        </ul>
+      </article>
+    </section>
+    <section>
+      <h2>Skills</h2>
+      <dl class="skills">
+        <dt>Languages</dt><dd>TypeScript, CSS, HTML, SQL, some Rust</dd>
+        <dt>Printing</dt><dd>Paged media, headless Chromium, ZPL labels</dd>
+        <dt>Practice</dt><dd>Visual regression testing, accessibility audits, code review</dd>
+        <dt>Spoken</dt><dd>Dutch, English, German</dd>
+      </dl>
+    </section>
+    <section>
+      <h2>Education</h2>
+      <p><strong>BSc Computer Science</strong>, Example University, 2012 to 2016</p>
+      <p>Thesis on layout fragmentation in paginated documents.</p>
+    </section>
+    <section>
+      <h2>Open source</h2>
+      <p>Maintainer of a small library that turns HTML tables into shipping labels</p>
+    </section>
+    <section>
+      <h2>Talks</h2>
+      <p>Printing is a feature, Sample Conf 2025</p>
+      <p>What browsers do between two sheets of paper, Example Meetup 2024</p>
+    </section>
+  </main>
+</body>
+</html>
