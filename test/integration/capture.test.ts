@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, vi } from 'vitest';
@@ -5,6 +6,7 @@ import { uniqueSelector } from '../../src/audit/model.js';
 import { capture } from '../../src/browser/capture.js';
 import { collectFacts } from '../../src/browser/inpage.js';
 import { resolveSetup } from '../../src/core/paper.js';
+import { encodePng } from '../../src/pdf/png.js';
 import { elementIn, useChromium } from '../helpers/chromium.js';
 
 const { captureHtml, browser, engine } = useChromium();
@@ -234,4 +236,17 @@ test('locates pictures, although their content covers their background', async (
   const result = await captureHtml(`<img id="photo" width="200" height="40" src="${opaque}"><canvas id="chart" width="100" height="40"></canvas><script>document.querySelector("canvas").getContext("2d").fillRect(0, 0, 100, 40)</script>`);
   expect(elementIn(result, '#photo').fragments).toMatchObject([{ page: 1, width: 150, height: 30 }]);
   expect(elementIn(result, '#chart').fragments).toMatchObject([{ page: 1, width: 75, height: 30 }]);
+});
+
+test('fonts and images that only the patch asks for are printed', async () => {
+  const font = await readFile('node_modules/@fontsource-variable/libre-franklin/files/libre-franklin-latin-wght-normal.woff2');
+  const png = await encodePng({ width: 1, height: 1, data: new Uint8Array([0, 0, 0, 255]) });
+  const site = await serve(({ url }, response) => {
+    if (url !== '/font' && url !== '/image') return response.setHeader('content-type', 'text/html').end('<p class="a">Text</p><div class="b" style="height:500px"></div>');
+    setTimeout(() => response.end(url === '/font' ? font : png), 400);
+  });
+  const result = await open(site.url, '@media print { @font-face { font-family: Late; src: url(/font) } .a { font-family: Late } .b { background: url(/image) } }');
+  expect(Buffer.from(result.pdf.on).includes('Libre-Franklin')).toBe(true);
+  expect(result.sheets[0]!.inkPercent).toBeGreaterThan(20);
+  site.close();
 });
