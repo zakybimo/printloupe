@@ -1,4 +1,4 @@
-import type { Preview, View, WorkbenchState } from '../../src/core/api.js';
+import type { Preview, PreviewRequest, View, WorkbenchState } from '../../src/core/api.js';
 import type { MarginName, Orientation, PaperName } from '../../src/core/types.js';
 
 export interface Choices {
@@ -12,9 +12,8 @@ export const fetchState = () => request<WorkbenchState>('/api/state');
 
 export const fetchView = (choices: Choices, signal: AbortSignal) => request<View>(`/api/view?${toQuery(choices)}`, { signal });
 
-/** Renders with the patch, minus the given fixes. */
-export const fetchPreview = (choices: Choices, without: string[], signal: AbortSignal) =>
-  request<Preview>(`/api/preview?${toQuery(choices)}`, { method: 'POST', body: JSON.stringify({ without }), signal });
+export const fetchPreview = (choices: Choices, body: PreviewRequest, signal: AbortSignal) =>
+  request<Preview>(`/api/preview?${toQuery(choices)}`, { method: 'POST', body: JSON.stringify(body), signal });
 
 export const refresh = () => fetch('/api/refresh', { method: 'POST' });
 

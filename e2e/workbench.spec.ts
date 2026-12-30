@@ -1,4 +1,4 @@
-import { mkdtemp, rename, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -30,6 +30,17 @@ const open = async (page: Page, url: string, sample?: string) => {
   if (sample) await page.getByRole('radio', { name: sample }).check({ force: true });
   await ready(page);
 };
+const patchPanel = (page: Page) => page.getByRole('region', { name: 'Print patch' });
+const editor = (page: Page) => page.getByRole('textbox', { name: 'Print CSS' });
+/** Picks a side of the proof: Original, Compare or Patched. */
+const proof = async (page: Page, name: 'Original' | 'Compare' | 'Patched') => {
+  const choice = page.getByRole('radio', { name, exact: true });
+  await expect(choice).toBeEnabled();
+  await choice.check({ force: true });
+  await ready(page);
+};
+const divider = (page: Page, number = 1) => page.getByRole('slider', { name: new RegExp(`page ${number} on`) });
+const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations;
 /** Reads one pixel of a rendered sheet, at a position given as a share of its size. */
 const pixel = (page: Page, x: number, y: number) =>
   sheets(page).first().evaluate(async (node, at) => {
@@ -144,8 +155,8 @@ test('j and k walk through the findings', async ({ page, demo }) => {
 test('the patch previews, copies and can be narrowed down', async ({ page, demo }) => {
   await open(page, demo);
   const patch = page.getByRole('region', { name: 'Print patch' });
-  await patch.getByRole('checkbox', { name: 'Preview with patch' }).check();
-  await ready(page);
+  await expect(editor(page)).toHaveValue(/break-inside: avoid/);
+  await proof(page, 'Patched');
   await expect(sheets(page)).toHaveCount(2);
   await expect(patch.getByText('A4: 3 pages before, 2 after')).toBeVisible();
   await expect(finding(page, 'Page 3 is blank')).toContainText('Cleared');
@@ -159,10 +170,9 @@ test('the patch previews, copies and can be narrowed down', async ({ page, demo 
   await patch.getByRole('checkbox', { name: /Page 3 is blank/ }).uncheck();
   await ready(page);
   await expect(sheets(page)).toHaveCount(3);
-  await expect(patch.locator('pre')).not.toContainText('break-after');
+  await expect(editor(page)).not.toHaveValue(/break-after/);
 
-  await patch.getByRole('checkbox', { name: 'Preview with patch' }).uncheck();
-  await ready(page);
+  await proof(page, 'Original');
   await expect(finding(page, 'Table row is cut')).not.toContainText('Cleared');
 });
 
@@ -239,12 +249,23 @@ for (const theme of ['light', 'dark'] as const) {
     await open(page, demo);
     await page.getByRole('button', { name: `Use ${theme} theme` }).click();
     await finding(page, 'Table row is cut').click();
-    await expect(page.getByRole('region', { name: 'Print patch' }).locator('pre')).toBeVisible();
+    await expect(editor(page)).toHaveValue(/@media print/);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-    await page.getByRole('checkbox', { name: 'Preview with patch' }).check();
+    await page.getByRole('radio', { name: 'Patched' }).check({ force: true });
     await expect(page.getByText('Cleared by the patch').first()).toBeVisible();
     await ready(page);
-    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+    await proof(page, 'Compare');
+    await page.getByRole('checkbox', { name: 'Grayscale' }).check();
+    await page.getByRole('button', { name: 'Loupe' }).click();
+    await divider(page).focus();
+    expect(await violations(page)).toEqual([]);
+    await editor(page).fill('.items { display: none }');
+    expect(await violations(page)).toEqual([]);
+    await page.keyboard.press('Control+Enter');
+    await expect(patchPanel(page).getByRole('alert')).toBeVisible();
+    await ready(page);
+    expect(await violations(page)).toEqual([]);
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     expect(problems).toEqual([]);
@@ -259,11 +280,13 @@ test('single-key shortcuts can be turned off for good and back on', async ({ pag
       loupe: document.querySelector('.lens-area') !== null,
       backgrounds: document.querySelector<HTMLInputElement>('.toolbar [type="checkbox"]')!.checked,
       cleared: document.querySelector('.cleared') !== null,
+      dividers: document.querySelectorAll('[role=slider]').length,
+      grayscale: getComputedStyle(document.querySelector('.sheet img')!).filter,
     }));
-  const untouched = { finding: null, loupe: false, backgrounds: true, cleared: false };
-  const patchReady = () => expect(page.getByRole('region', { name: 'Print patch' }).locator('pre')).toBeVisible();
+  const untouched = { finding: null, loupe: false, backgrounds: true, cleared: false, dividers: 0, grayscale: 'none' };
+  const patchReady = () => expect(editor(page)).toHaveValue(/@media print/);
   const pressAll = async () => {
-    for (const key of ['j', 'j', 'k', 'l', 'b', 'p']) await page.keyboard.press(key);
+    for (const key of ['j', 'j', 'k', 'l', 'b', 'p', 'c', 'g']) await page.keyboard.press(key);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   };
 
@@ -290,7 +313,7 @@ test('single-key shortcuts can be turned off for good and back on', async ({ pag
   await toggle.focus();
   await page.keyboard.press('Space');
   await pressAll();
-  await expect.poll(results).toEqual({ finding: 'Page 3 is blank', loupe: true, backgrounds: false, cleared: true });
+  await expect.poll(results).toEqual({ finding: 'Page 3 is blank', loupe: true, backgrounds: false, cleared: true, dividers: 3, grayscale: 'grayscale(1)' });
 
   await page.reload();
   await expect(toggle).toBeChecked();
@@ -329,10 +352,9 @@ test('fits a phone, with targets large enough to tap', async ({ browser, demo })
   const page = await context.newPage();
   await open(page, demo);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-  const small = await page.locator('button:visible:not(.mark), a:visible, select:visible, label:visible').evaluateAll((nodes) =>
-    nodes.filter((node) => node.getBoundingClientRect().height < 44).map((node) => node.outerHTML.slice(0, 90)),
-  );
-  expect(small).toEqual([]);
+  const tooSmall = () =>
+    page.locator('button:visible:not(.mark), a:visible, select:visible, label:visible').evaluateAll((nodes) => nodes.filter((node) => node.getBoundingClientRect().height < 44).map((node) => node.outerHTML.slice(0, 90)));
+  expect(await tooSmall()).toEqual([]);
 
   const width = () => page.locator('.sheet').first().evaluate((node) => node.getBoundingClientRect().width);
   const fitted = await width();
@@ -343,7 +365,15 @@ test('fits a phone, with targets large enough to tap', async ({ browser, demo })
   await page.getByRole('button', { name: 'Zoom out' }).click();
   await expect.poll(width).toBeLessThan(fitted * 1.05);
 
-  await expect(page.getByRole('region', { name: 'Print patch' }).locator('pre')).toBeVisible();
+  await expect(editor(page)).toHaveValue(/@media print/);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await proof(page, 'Compare');
+  await editor(page).fill('@media print { .items { break-inside: auto } }');
+  await patchPanel(page).getByRole('button', { name: 'Apply CSS' }).tap();
+  await ready(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  expect(await tooSmall()).toEqual([]);
+  expect((await divider(page).boundingBox())!.width).toBeGreaterThanOrEqual(44);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('checkbox', { name: 'Single-key shortcuts' }).uncheck();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -364,6 +394,59 @@ test.describe('a local file', () => {
     await expect(sheets(page)).toHaveCount(2);
     await cli.stop();
     await expect(page.getByRole('alert')).toContainText('printloupe has stopped');
+  });
+
+  test('without problems still takes print CSS, and shows the pages it adds', async ({ page }) => {
+    const folder = await mkdtemp(join(tmpdir(), 'printloupe-custom-'));
+    const file = join(folder, 'clean.html');
+    await writeFile(file, `${page1}<p class="two">Two</p>`);
+    const cli = await startCli(['inspect', file]);
+    await open(page, cli.url);
+    await expect(page.getByText('No print problems found')).toBeVisible();
+    const patch = patchPanel(page);
+    await expect(patch.getByRole('heading', { name: 'Custom print CSS' })).toBeVisible();
+    await expect(patch.getByText('No fixes were generated for this page.')).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Compare' })).toBeDisabled();
+    await expect(editor(page)).toHaveValue('');
+    expect(await violations(page)).toEqual([]);
+
+    await editor(page).fill('@media print { .two { break-before: page } }');
+    await page.keyboard.press('Control+Enter');
+    await ready(page);
+    await expect(sheets(page)).toHaveCount(2);
+    await proof(page, 'Compare');
+    await expect(page.getByText('Added by patch')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'A4, 1 page before, 2 after' })).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+
+    // A page rule that turns the sheet leaves two sheets of different shapes.
+    await editor(page).fill('@page { size: landscape }');
+    await page.keyboard.press('Control+Enter');
+    await ready(page);
+    const shape = (side: string) => page.getByRole('img', { name: `Page 1 ${side}, as printed on A4` }).evaluate((node) => node.getBoundingClientRect().width / node.getBoundingClientRect().height);
+    expect(await shape('before')).toBeCloseTo(210 / 297, 1);
+    expect(await shape('after')).toBeCloseTo(297 / 210, 1);
+
+    await patch.getByRole('button', { name: 'Reset' }).click();
+    await ready(page);
+    await expect(sheets(page)).toHaveCount(1);
+    await expect(editor(page)).toHaveValue('');
+    expect(await readFile(file, 'utf8')).toBe(`${page1}<p class="two">Two</p>`);
+    await cli.stop();
+  });
+
+  test('keeps CSS that is being written when the file changes', async ({ page }) => {
+    const folder = await mkdtemp(join(tmpdir(), 'printloupe-draft-'));
+    const file = join(folder, 'live.html');
+    await writeFile(file, page1);
+    const cli = await startCli(['inspect', file, '--watch']);
+    await open(page, cli.url);
+    await editor(page).fill('p { color: red }');
+    await writeFile(file, `${page1}<p style="break-before:page">Two</p>`);
+    await expect(sheets(page)).toHaveCount(2);
+    await expect(editor(page)).toHaveValue('p { color: red }');
+    await expect(editor(page)).toBeFocused();
+    await cli.stop();
   });
 
   test('names each paper on its download', async ({ page }) => {
@@ -448,6 +531,273 @@ test.describe('a local file', () => {
     await expect(sheets(page)).toHaveCount(1);
     await cli.stop();
   });
+});
+
+test('compare draws a divider between the original and the patched sheets', async ({ page, demo, problems }) => {
+  await open(page, demo);
+  await proof(page, 'Compare');
+  await expect(page.getByRole('slider')).toHaveCount(3);
+  await expect(page.getByRole('heading', { name: 'A4, 3 pages before, 2 after' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Page 1 before, as printed on A4' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Page 1 after, as printed on A4' })).toBeVisible();
+  await expect(page.getByText('Before', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('After', { exact: true }).first()).toBeVisible();
+
+  // The invoice loses its blank third page.
+  await expect(page.getByRole('img', { name: 'Page 3 before, as printed on A4' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Page 3 after, as printed on A4' })).toHaveCount(0);
+  await expect(page.getByText('Removed by patch')).toBeVisible();
+  await expect(page.getByText('Added by patch')).toHaveCount(0);
+  await expect(finding(page, 'Page 3 is blank')).toContainText('Cleared');
+
+  await proof(page, 'Original');
+  await expect(page.getByRole('slider')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test('the divider moves with the keyboard and the pointer', async ({ page, demo }) => {
+  await open(page, demo);
+  await proof(page, 'Compare');
+  const slider = divider(page);
+  for (const [name, value] of [['aria-valuemin', '0'], ['aria-valuemax', '100'], ['aria-valuenow', '50']] as const) await expect(slider).toHaveAttribute(name, value);
+  await slider.focus();
+  for (const [key, value] of [['ArrowRight', 51], ['Shift+ArrowRight', 61], ['ArrowLeft', 60], ['Shift+ArrowLeft', 50], ['Home', 0], ['ArrowLeft', 0], ['End', 100]] as const) {
+    await page.keyboard.press(key);
+    await expect(slider).toHaveAttribute('aria-valuenow', String(value));
+  }
+  await page.keyboard.press('Shift+ArrowLeft');
+
+  const sheet = (await page.locator('.sheet').first().boundingBox())!;
+  const at = (await slider.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, sheet.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(sheet.x + sheet.width * 0.25, sheet.y + 60, { steps: 4 });
+  await expect(slider).toHaveAttribute('aria-valuenow', '25');
+  await page.mouse.move(sheet.x - 300, sheet.y + 60, { steps: 2 });
+  await expect(slider).toHaveAttribute('aria-valuenow', '0');
+  await page.mouse.move(sheet.x + sheet.width * 0.75, sheet.y + 60, { steps: 2 });
+  await page.mouse.up();
+  await page.mouse.move(sheet.x + 10, sheet.y + 60);
+  await expect(slider).toHaveAttribute('aria-valuenow', '75');
+  await expect(divider(page, 2)).toHaveAttribute('aria-valuenow', '50');
+});
+
+test('each side of the divider really shows its own print', async ({ page, demo }) => {
+  await open(page, demo, 'Analytics report');
+  await proof(page, 'Compare');
+  await page.getByRole('checkbox', { name: 'Markers' }).uncheck();
+  await expect(page.getByText(/^Drawing page/)).toHaveCount(0);
+  const sheet = page.locator('.sheet').first();
+  const box = (await sheet.boundingBox())!;
+  const shot = (x: number) => page.screenshot({ clip: { x: box.x + box.width * x, y: box.y + box.height * 0.8, width: 4, height: 4 } });
+  const brightness = async (x: number) =>
+    page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = data;
+      await image.decode();
+      const context = new OffscreenCanvas(4, 4).getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return context.getImageData(1, 1, 1, 1).data[0]!;
+    }, `data:image/png;base64,${(await shot(x)).toString('base64')}`);
+  // The dashboard is dark, and white with its patch.
+  await expect.poll(() => brightness(0.25)).toBeLessThan(60);
+  await expect.poll(() => brightness(0.75)).toBeGreaterThan(240);
+});
+
+test('p and c switch between the three proofs', async ({ page, demo }) => {
+  await open(page, demo);
+  await expect(editor(page)).toHaveValue(/@media print/);
+  const chosen = (name: string) => expect(page.getByRole('radio', { name, exact: true })).toBeChecked();
+  for (const [key, name] of [['c', 'Compare'], ['p', 'Patched'], ['p', 'Original'], ['p', 'Patched'], ['c', 'Compare'], ['c', 'Original']] as const) {
+    await page.keyboard.press(key);
+    await chosen(name);
+  }
+});
+
+test('the loupe shows both sides at the divider, and stays while it is dragged', async ({ page, demo }) => {
+  await open(page, demo);
+  await proof(page, 'Compare');
+  await page.keyboard.press('l');
+  const slider = divider(page);
+  const at = (await slider.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + 60);
+  const lens = page.getByTestId('lens');
+  await expect(lens.locator('.lens-layer')).toHaveCount(2);
+  const images = await lens.locator('.lens-layer').evaluateAll((layers) => layers.map((layer) => getComputedStyle(layer).backgroundImage));
+  expect(new Set(images).size).toBe(2);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 40, at.y + 60, { steps: 3 });
+  await expect(lens).toBeVisible();
+  await page.mouse.up();
+  expect(Number(await slider.getAttribute('aria-valuenow'))).toBeLessThan(50);
+  await slider.focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.lens-area')).toHaveCount(0);
+  await expect(slider).toBeVisible();
+});
+
+test('compare works for A4 next to Letter, in both themes, with everything else switched on', async ({ page, demo, problems }) => {
+  await open(page, demo, 'Resume');
+  await proof(page, 'Compare');
+  await expect(page.getByRole('heading', { name: 'US Letter, 2 pages before, 1 after' })).toBeVisible();
+  await expect(page.getByText('A4 has no page 2')).toBeVisible();
+  await expect(page.getByText('Removed by patch')).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Divider between before and after, page 1 on US Letter' })).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Grayscale' }).check();
+  await page.getByRole('checkbox', { name: 'Background graphics', exact: true }).uncheck();
+  for (const theme of ['light', 'dark']) {
+    if ((await page.locator('html').getAttribute('data-theme')) !== theme) await page.getByRole('button', { name: `Use ${theme} theme` }).click({ timeout: 2000 }).catch(() => {});
+    expect(await violations(page)).toEqual([]);
+  }
+  expect(await page.getByRole('main').evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+  expect(problems).toEqual([]);
+});
+
+test('grayscale filters the prints and nothing else', async ({ page, demo }) => {
+  await open(page, demo);
+  const filtered = () => page.evaluate(() => [...document.querySelectorAll('body *')].filter((node) => getComputedStyle(node).filter !== 'none').map((node) => node.className || node.tagName));
+  expect(await filtered()).toEqual([]);
+  await page.getByRole('checkbox', { name: 'Grayscale' }).check();
+  expect(await filtered()).toEqual(['IMG', 'IMG', 'IMG']);
+  await page.keyboard.press('l');
+  await sheets(page).first().hover({ position: { x: 60, y: 60 }, force: true });
+  await expect.poll(filtered).toEqual(['IMG', 'lens-layer', 'IMG', 'IMG']);
+  await page.keyboard.press('g');
+  await expect(page.getByRole('checkbox', { name: 'Grayscale' })).not.toBeChecked();
+  expect(await filtered()).toEqual([]);
+});
+
+test('captions and the patch summary show the ink, for the background setting on screen', async ({ page, demo }) => {
+  await open(page, demo, 'Analytics report');
+  await expect(editor(page)).toHaveValue(/@media print/);
+  const caption = page.locator('figcaption').first();
+  const ink = async () => Number(/^1 of \d+ - (\d+)% ink$/.exec((await caption.textContent())!)![1]);
+  const summary = () => patchPanel(page).getByText(/Average ink/).textContent();
+  expect(await ink()).toBeGreaterThan(50);
+  const [, before, after] = /Average ink (\d+)% before, (\d+)% after/.exec((await summary())!)!.map(Number);
+  expect(before).toBeGreaterThan(50);
+  expect(after).toBeLessThan(20);
+  await page.getByRole('checkbox', { name: 'Background graphics', exact: true }).uncheck();
+  expect(await ink()).toBeLessThan(30);
+  await proof(page, 'Compare');
+  await expect(caption).toHaveText(/^1 of \d+ - \d+% to \d+% ink$/);
+});
+
+test('print CSS can be edited, applied, downloaded and reset', async ({ page, demo }) => {
+  await open(page, demo);
+  const patch = patchPanel(page);
+  await expect(editor(page)).toHaveValue(/break-inside: avoid/);
+  const generated = await editor(page).inputValue();
+  await expect(editor(page)).toHaveAttribute('spellcheck', 'false');
+  await expect(patch.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+
+  await editor(page).fill('@media print { .invoice { page-break-after: auto } .items tr { height: 400px } }');
+  await expect(patch.getByText('Not applied yet')).toBeVisible();
+  await patch.getByRole('button', { name: 'Apply CSS' }).click();
+  await ready(page);
+  await expect(patch.getByRole('heading', { name: 'Custom print CSS' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Patched' })).toBeChecked();
+  const pages = await sheets(page).count();
+  expect(pages).toBeGreaterThan(5);
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download PDF' }).click();
+  const pdf = await readFile(await (await download).path(), 'latin1');
+  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(pages);
+
+  await patch.getByRole('button', { name: 'Reset' }).click();
+  await ready(page);
+  await expect(editor(page)).toHaveValue(generated);
+  await expect(editor(page)).toBeFocused();
+  await expect(patch.getByRole('heading', { name: 'Print patch' })).toBeVisible();
+  await expect(sheets(page)).toHaveCount(2);
+
+  await editor(page).fill('.items { display: none }');
+  await page.keyboard.press('Control+Enter');
+  await ready(page);
+  await expect(patch.getByRole('alert')).toContainText('This CSS hides content that printed before: .items');
+  await patch.getByRole('checkbox', { name: /Page 3 is blank/ }).uncheck();
+  await ready(page);
+  await expect(patch.getByRole('heading', { name: 'Print patch' })).toBeVisible();
+  await expect(patch.getByRole('alert')).toHaveCount(0);
+  await expect(editor(page)).toHaveValue(/break-inside: avoid/);
+  await expect(editor(page)).not.toHaveValue(/break-after/);
+});
+
+test('undoing an edit leaves nothing to apply, and leaving out every fix says what to do', async ({ page, demo }) => {
+  await open(page, demo, 'Resume');
+  const patch = patchPanel(page);
+  await expect(editor(page)).toHaveValue(/@media print/);
+  const generated = await editor(page).inputValue();
+  await editor(page).fill(`${generated} `);
+  await expect(patch.getByText('Not applied yet')).toBeVisible();
+  await editor(page).fill(generated);
+  await expect(patch.getByText('Not applied yet')).toHaveCount(0);
+  await expect(patch.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+
+  await patch.getByRole('checkbox', { name: /1 page on A4 but 2/ }).uncheck();
+  await ready(page);
+  await expect(patch.getByText('Include at least one fix, or write your own CSS below.')).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Patched' })).toBeDisabled();
+});
+
+test('letters typed into the CSS are not shortcuts, and Escape still closes the loupe', async ({ page, demo }) => {
+  await open(page, demo);
+  await expect(editor(page)).toHaveValue(/@media print/);
+  await page.keyboard.press('l');
+  await editor(page).focus();
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('jklbpcg');
+  await expect(editor(page)).toHaveValue('jklbpcg');
+  await expect(page.getByRole('radio', { name: 'Original' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Background graphics', exact: true })).toBeChecked();
+  await expect(page.locator('.lens-area')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.lens-area')).toHaveCount(0);
+});
+
+test('CSS over 64 KB is refused before it is sent', async ({ page, demo }) => {
+  await open(page, demo);
+  await expect(editor(page)).toHaveValue(/@media print/);
+  await editor(page).fill(`/*${'x'.repeat(65_533)}*/`);
+  await expect(patchPanel(page).getByRole('alert')).toContainText('larger than 64 KB');
+  await page.keyboard.press('Control+Enter');
+  await expect(patchPanel(page).getByText('Not applied yet')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(1);
+});
+
+test('CSS that cannot be printed can be corrected', async ({ page, demo }) => {
+  await open(page, demo);
+  await expect(editor(page)).toHaveValue(/@media print/);
+  await page.route('**/api/preview?**', (route) => (route.request().postData()!.includes('broken') ? route.fulfill({ status: 400, json: { error: 'Chromium crashed.' } }) : route.continue()));
+  await editor(page).fill('.broken {}');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByText('This page could not be rendered')).toBeVisible();
+  await expect(editor(page)).toHaveValue('.broken {}');
+  await patchPanel(page).getByRole('button', { name: 'Reset' }).click();
+  await ready(page);
+  await expect(sheets(page)).toHaveCount(2);
+});
+
+test('a render that stays missing is asked for again only once per side', async ({ page, demo }) => {
+  let asked = 0;
+  await open(page, demo);
+  await expect(editor(page)).toHaveValue(/@media print/);
+  await page.route('**/api/render/**', (route) => route.fulfill({ status: 404, json: { error: 'Expired.' } }));
+  page.on('request', (request) => request.url().includes('/api/view') && asked++);
+  await proof(page, 'Compare');
+  await page.waitForTimeout(1500);
+  expect(asked).toBeLessThanOrEqual(2);
+});
+
+test('the receipt opens on the thermal roll and compares', async ({ page, demo }) => {
+  await open(page, demo, 'Receipt');
+  await expect(page.getByRole('radio', { name: 'Thermal 80mm' })).toBeChecked();
+  await expect(finding(page, 'Summary block is cut between pages 1 and 2')).toBeVisible();
+  await expect(editor(page)).toHaveValue(/\.summary/);
+  await proof(page, 'Compare');
+  await expect(page.getByRole('slider')).toHaveCount(2);
+  await expect(patchPanel(page).getByRole('alert')).toHaveCount(0);
 });
 
 for (const width of [1280, 1366]) {

@@ -4,7 +4,8 @@ const KEYS: [keys: string[], action: string][] = [
   [['l'], 'loupe'],
   [['b'], 'background graphics'],
   [['g'], 'grayscale'],
-  [['p'], 'preview with patch'],
+  [['c'], 'compare before and after'],
+  [['p'], 'patched sheets'],
 ];
 
 export const shortcutsEnabled = (): boolean => localStorage.getItem(KEY) !== 'off';

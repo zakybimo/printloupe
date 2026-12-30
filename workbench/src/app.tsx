@@ -5,7 +5,7 @@ import type { MarginName, Orientation, PaperName } from '../../src/core/types.js
 import { fetchPreview, fetchState, fetchView, pdfUrl, refresh, toQuery, type Choices } from './api.js';
 import { mergeFindings } from './findings.js';
 import { FindingsPanel } from './findings-panel.js';
-import { PatchPanel } from './patch-panel.js';
+import { PatchPanel, type Proof } from './patch-panel.js';
 import { fitZoom, Sheets } from './sheets.js';
 import { ShortcutsPanel, shortcutsEnabled, storeShortcuts } from './shortcuts.js';
 import { chooseTheme, currentTheme } from './theme.js';
@@ -19,7 +19,10 @@ export function App() {
   const [view, setView] = useState<View | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
-  const [previewing, setPreviewing] = useState(false);
+  const [proof, setProof] = useState<Proof>('original');
+  /** CSS written by hand that was applied, and an edit that was not. */
+  const [custom, setCustom] = useState<string | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(true);
@@ -36,7 +39,7 @@ export function App() {
   const [theme, setTheme] = useState(currentTheme);
   const [shortcuts, setShortcuts] = useState(shortcutsEnabled);
   const stage = useRef<HTMLElement>(null);
-  const missing = useRef<string | null>(null);
+  const missing = useRef(new Set<string>());
 
   const load = () =>
     fetchState().then(
@@ -74,13 +77,13 @@ export function App() {
     setError(null);
     (async () => {
       const nextView = await fetchView(choices, abort.signal);
-      if (!previewing) {
+      if (proof === 'original') {
         setView(nextView);
         setPreview(null);
         setBusy(false);
       }
       const hasFix = mergeFindings(nextView, null).some(({ fix }) => fix);
-      const nextPreview = hasFix ? await fetchPreview(choices, skipped, abort.signal) : null;
+      const nextPreview = hasFix || custom !== null ? await fetchPreview(choices, custom === null ? { without: skipped } : { css: custom }, abort.signal) : null;
       setView(nextView);
       setPreview(nextPreview);
       setBusy(false);
@@ -90,20 +93,30 @@ export function App() {
       setBusy(false);
     });
     return () => abort.abort();
-  }, [choices, skipped, revision, attempt]);
+  }, [choices, skipped, custom, revision, attempt]);
 
-  const shown = previewing && preview ? preview : view;
-  const findings = useMemo(() => (view ? mergeFindings(view, previewing ? preview : null) : []), [view, preview, previewing]);
+  // Without any CSS there is nothing to compare the original with.
+  const patched = preview?.css.trim() ? preview : null;
+  const mode: Proof = patched ? proof : 'original';
+  const shown = mode === 'original' ? view : patched;
+  const findings = useMemo(() => (view ? mergeFindings(view, mode === 'original' ? null : patched) : []), [view, patched, mode]);
 
   const select = (id: string | null) => {
     setSelected(id);
     if (id) requestAnimationFrame(() => stage.current?.querySelector('.mark[aria-pressed="true"]')?.scrollIntoView({ block: 'center', inline: 'nearest' }));
   };
+  const print = (css: string | null) => {
+    if (css !== custom) setBusy(true);
+    setCustom(css);
+    setDraft(null);
+  };
+  const showPatched = () => setProof((now) => (now === 'original' ? 'patched' : now));
   const change = (patch: Partial<Choices>) => {
     if (patch.doc) {
       setSkipped([]);
       setSelected(null);
-      setPreviewing(false);
+      print(null);
+      setProof('original');
       stage.current?.scrollTo(0, 0);
     }
     setBusy(true);
@@ -117,17 +130,17 @@ export function App() {
   };
   /** The server only keeps recent renders. One new attempt per render, so a lasting failure does not loop. */
   const renderMissing = (viewId: string) => {
-    if (!connected || missing.current === viewId) return;
-    missing.current = viewId;
+    if (!connected || missing.current.has(viewId)) return;
+    missing.current.add(viewId);
     setAttempt((n) => n + 1);
   };
 
   // A layout effect, because a plain one runs after the repaint and fast key presses would see old state.
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement).matches('select, input:not([type=checkbox], [type=radio])')) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement).matches('select')) return;
       if (event.key === 'Escape') setLoupe(false);
-      if (!shortcuts) return;
+      if (!shortcuts || (event.target as HTMLElement).matches('textarea, input:not([type=checkbox], [type=radio])')) return;
       const step = event.key === 'j' ? 1 : event.key === 'k' ? -1 : 0;
       if (step && findings.length > 0) {
         const at = findings.findIndex(({ id }) => id === selected);
@@ -136,11 +149,12 @@ export function App() {
       } else if (event.key === 'l') setLoupe((on) => !on);
       else if (event.key === 'b') setBackgrounds((on) => !on);
       else if (event.key === 'g') setGrayscale((on) => !on);
-      else if (event.key === 'p' && preview) setPreviewing((on) => !on);
+      else if (event.key === 'p' && patched) setProof((now) => (now === 'patched' ? 'original' : 'patched'));
+      else if (event.key === 'c' && patched) setProof((now) => (now === 'compare' ? 'original' : 'compare'));
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [findings, selected, preview, shortcuts]);
+  }, [findings, selected, patched, shortcuts]);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setStageWidth(entry!.contentRect.width));
@@ -234,7 +248,7 @@ export function App() {
               </button>
             </div>
           ) : shown ? (
-            <Sheets view={shown} before={null} findings={findings} backgrounds={backgrounds} markers={markers} loupe={loupe} zoom={zoom} selected={selected} onSelect={select} attempt={attempt} onMissing={renderMissing} />
+            <Sheets view={shown} before={mode === 'compare' ? view : null} findings={findings} backgrounds={backgrounds} markers={markers} loupe={loupe} zoom={zoom} selected={selected} onSelect={select} attempt={attempt} onMissing={renderMissing} />
           ) : (
             <p class="message" role="status">
               Printing the page in Chromium
@@ -242,25 +256,32 @@ export function App() {
           )}
         </main>
         <aside class="panel" aria-label="Results">
-          {view && !error && (
-            <>
-              <FindingsPanel findings={findings} selected={selected} onSelect={select} />
-              {!preview && findings.some(({ fix }) => fix) && <p class="patch quiet" role="status">Building a patch and printing the page with it</p>}
-              {preview && preview.fixes.length > 0 && (
-                <PatchPanel
-                  base={view}
-                  preview={preview}
-                  previewing={previewing}
-                  onPreviewing={setPreviewing}
-                  skipped={skipped}
-                  onSkipped={(ids) => {
-                    setBusy(true);
-                    setSkipped(ids);
-                    setPreviewing(true);
-                  }}
-                />
-              )}
-            </>
+          {view && !error && <FindingsPanel findings={findings} selected={selected} onSelect={select} />}
+          {/* CSS written by hand may be what failed, so it has to stay within reach. */}
+          {view && (!error || custom !== null) && (
+            <PatchPanel
+              base={view}
+              preview={error ? null : preview}
+              proof={mode}
+              onProof={setProof}
+              backgrounds={backgrounds}
+              shortcuts={shortcuts}
+              skipped={skipped}
+              onSkipped={(ids) => {
+                print(null);
+                setBusy(true);
+                setSkipped(ids);
+                showPatched();
+              }}
+              draft={draft}
+              onDraft={setDraft}
+              custom={custom}
+              onApply={(css) => {
+                print(css);
+                showPatched();
+              }}
+              onReset={() => print(null)}
+            />
           )}
           <ShortcutsPanel
             enabled={shortcuts}
