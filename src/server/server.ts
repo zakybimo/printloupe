@@ -54,7 +54,7 @@ export async function startWorkbench(options: WorkbenchOptions): Promise<Workben
   const staticDir = resolve(options.staticDir ?? fileURLToPath(new URL('../workbench', import.meta.url)));
   const listeners = new Set<ServerResponse>();
   const watcher = options.watch ? new FileWatcher(() => refresh()) : null;
-  const views = new Views(session, (files) => watcher?.add(files.map((url) => fileURLToPath(url))));
+  const views = new Views(session, (files) => watcher?.add(files));
 
   const refresh = () => {
     views.invalidate();

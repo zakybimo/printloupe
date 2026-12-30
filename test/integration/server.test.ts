@@ -117,6 +117,21 @@ test('editing a stylesheet the page uses announces a reload and changes the next
   await events.cancel();
 });
 
+test('watching a page that links to a folder that does not exist still works', async () => {
+  const file = join(folder, 'missing.html');
+  await writeFile(file, page('<p>x</p>', '/printloupe-no-such-folder/app.css'));
+  const documents = [{ slug: 'm', title: 'm', summary: '', target: resolveTarget(file) }];
+  const other = await startWorkbench({ session, documents, initial: { papers: ['a4'], orientation: 'portrait', margins: 'default' }, port: 0, watch: true });
+  const view = await fetch(new URL('/api/view?doc=m&papers=a4', other.url));
+  expect([view.status, ((await view.json()) as View).papers?.length]).toEqual([200, 1]);
+  const events = (await fetch(new URL('/api/events', other.url))).body!.pipeThrough(new TextDecoderStream()).getReader();
+  await events.read();
+  await writeFile(file, page('<p>changed</p>'));
+  expect((await events.read()).value).toContain('event: reload');
+  await events.cancel();
+  await other.close();
+});
+
 test('a taken port is an error when asked for, and skipped otherwise', async () => {
   const blocker = createServer().listen(0, '127.0.0.1');
   await new Promise((done) => blocker.once('listening', done));

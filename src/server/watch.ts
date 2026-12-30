@@ -1,5 +1,6 @@
 import { watch, type FSWatcher } from 'node:fs';
 import { basename, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const SETTLE_MS = 80;
 
@@ -10,22 +11,13 @@ export class FileWatcher {
 
   constructor(private readonly onChange: () => void) {}
 
-  add(files: Iterable<string>): void {
-    for (const file of files) {
-      const folder = dirname(file);
-      const known = this.folders.get(folder);
-      if (known) {
-        known.names.add(basename(file));
-        continue;
+  add(fileUrls: Iterable<string>): void {
+    for (const url of fileUrls) {
+      try {
+        this.addFile(fileURLToPath(url));
+      } catch {
+        // Pages often link to files that are not there. Those cannot be watched, and the page renders without them.
       }
-      const names = new Set([basename(file)]);
-      const watcher = watch(folder, (_, name) => {
-        if (name !== null && !names.has(name)) return;
-        clearTimeout(this.timer);
-        this.timer = setTimeout(this.onChange, SETTLE_MS);
-      });
-      watcher.on('error', () => this.folders.delete(folder));
-      this.folders.set(folder, { watcher, names });
     }
   }
 
@@ -33,5 +25,25 @@ export class FileWatcher {
     clearTimeout(this.timer);
     for (const { watcher } of this.folders.values()) watcher.close();
     this.folders.clear();
+  }
+
+  private addFile(file: string): void {
+    const folder = dirname(file);
+    const known = this.folders.get(folder);
+    if (known) {
+      known.names.add(basename(file));
+      return;
+    }
+    const names = new Set([basename(file)]);
+    const watcher = watch(folder, (_, name) => {
+      if (name !== null && !names.has(name)) return;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(this.onChange, SETTLE_MS);
+    });
+    watcher.on('error', () => {
+      watcher.close();
+      this.folders.delete(folder);
+    });
+    this.folders.set(folder, { watcher, names });
   }
 }
