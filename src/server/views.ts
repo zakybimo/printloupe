@@ -57,12 +57,14 @@ export class Views {
       const solved = await this.session.solve(document.target, request, findings);
       return solved && { css: solved.css, followUps: solved.followUps, losses: lossesBetween(audit, solved.after), view: this.store(document, solved.after) };
     });
-    const fixes = fixable([...findings, ...(solution?.followUps ?? [])]);
+    const all = [...findings, ...(solution?.followUps ?? [])];
+    const fixes = fixable(all);
     const enabled = fixes.map(({ id }) => id).filter((id) => !without.includes(id));
     if (enabled.length === 0) return { ...view, css: '', fixes, enabled, hidden: [], unreadable: [] };
     if (solution && enabled.length === fixes.length) return { ...solution.view, css: solution.css, fixes, enabled, ...solution.losses };
 
-    const css = buildPatch(fixes, enabled);
+    // From all findings, because the same problem can need different CSS on another paper.
+    const css = buildPatch(all, enabled);
     const chosen = await this.once(['patch', document.slug, request, css], async () => {
       const after = await this.session.audit(document.target, request, css);
       return { losses: lossesBetween(audit, after), view: this.store(document, after) };
