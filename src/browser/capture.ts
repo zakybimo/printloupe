@@ -44,7 +44,7 @@ export async function capture({ browser, engine, target, setup, patchCss }: Capt
       width: Math.max(1, Math.round(first!.printable.width / PX_TO_PT)),
       height: Math.max(1, Math.round(first!.printable.height / PX_TO_PT)),
     });
-    const { elements, overflow, total } = await page.evaluate(collectFacts, ELEMENT_LIMIT);
+    const { elements, shared, overflow, total } = await page.evaluate(collectFacts, ELEMENT_LIMIT);
     await page.setViewportSize(VIEWPORT);
     await page.evaluate(paintProbe);
     const probe = engine.fills(await print(true));
@@ -71,6 +71,7 @@ export async function capture({ browser, engine, target, setup, patchCss }: Capt
       scale: shrunk ? scale : 1,
       shrunk,
       elements,
+      shared: new Map(shared),
       fragments: toFragments(probe, elements.length),
       ...rasterCache(engine, { on, off }),
       notices,

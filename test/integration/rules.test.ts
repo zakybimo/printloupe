@@ -43,6 +43,18 @@ describe('trailing-blank-page', () => {
     expect(findings(await captureHtml(html), 'trailing-blank-page')).toEqual([]);
   });
 
+  test('only the break that makes the blank page is removed, not the ones between sheets', async () => {
+    const html = `<style>.sheet{break-after:page}</style>${'<section class="sheet">Page</section>'.repeat(3)}<footer></footer>`;
+    const [finding] = findings(await captureHtml(html), 'trailing-blank-page');
+    expect(finding!.fix).toEqual([{ selector: 'body > section:nth-of-type(3)', declarations: { 'break-after': 'auto' } }]);
+  });
+
+  test('an empty spacer is hidden without hiding content that shares its class', async () => {
+    const html = `${reset}<div class="box" style="height:500px">Total 900</div><div class="box" style="height:560px"></div>`;
+    const [finding] = findings(await captureHtml(html), 'trailing-blank-page');
+    expect(finding!.fix).toEqual([{ selector: 'body > div:nth-of-type(2)', declarations: { display: 'none' } }]);
+  });
+
   test('a blank single page document is not a trailing page', async () => {
     expect(findings(await captureHtml(''), 'trailing-blank-page')).toEqual([]);
   });
@@ -201,6 +213,30 @@ describe('fixed-chrome-leak', () => {
   test('navigation and buttons print, reported once for the outer element', async () => {
     const all = findings(await captureHtml('<nav class="menu"><button>Open</button></nav><p>x</p><button class="buy">Buy</button>'), 'fixed-chrome-leak');
     expect(all.map((f) => f.selector)).toEqual(['.menu', '.buy']);
+  });
+
+  test('content that shares a class with a sticky panel is never hidden', async () => {
+    const html = '<aside class="card toc" style="position:sticky;top:0">Contents</aside><div class="card">TOTAL 900 EUR</div>';
+    const [finding, ...rest] = findings(await captureHtml(html), 'fixed-chrome-leak');
+    expect(rest).toEqual([]);
+    expect(finding).toMatchObject({ selector: 'aside.card', fix: [{ selector: 'aside.card', declarations: { display: 'none' } }] });
+  });
+
+  test('a sticky site header does not take the invoice header with it', async () => {
+    const html = '<header style="position:sticky;top:0">Site</header><article><header>INVOICE 42</header><p>x</p></article>';
+    const [finding, ...rest] = findings(await captureHtml(html), 'fixed-chrome-leak');
+    expect(rest).toEqual([]);
+    expect(finding!.fix).toEqual([{ selector: 'body > header', declarations: { display: 'none' } }]);
+  });
+
+  test('content matched through a second class is noticed too', async () => {
+    const html = '<div class="panel" style="position:sticky;top:0">Filters</div><div class="invoice panel">TOTAL 900 EUR</div>';
+    expect(findings(await captureHtml(html), 'fixed-chrome-leak').map((f) => f.selector)).toEqual(['body > div:nth-of-type(1)']);
+  });
+
+  test('buttons that all leak share one finding', async () => {
+    const all = findings(await captureHtml('<button class="buy">Buy</button><p>x</p><button class="buy">Sell</button>'), 'fixed-chrome-leak');
+    expect(all.map((f) => [f.selector, f.count])).toEqual([['.buy', 2]]);
   });
 
   test('chrome hidden for print and sticky table headers are quiet', async () => {

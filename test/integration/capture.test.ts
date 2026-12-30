@@ -1,7 +1,9 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from 'vitest';
+import { uniqueSelector } from '../../src/audit/model.js';
 import { capture } from '../../src/browser/capture.js';
+import { collectFacts } from '../../src/browser/inpage.js';
 import { resolveSetup } from '../../src/core/paper.js';
 import { elementIn, useChromium } from '../helpers/chromium.js';
 
@@ -69,7 +71,7 @@ test('builds selectors that survive odd ids, utility classes and repeats', async
   const result = await captureHtml(
     '<p id="1:a">x</p><div class="md:flex p-4 invoice-card">y</div><section class="notes"><h2>n</h2><h2>m</h2></section><div class="flex p-4">z</div>',
   );
-  expect(result.elements.slice(2).map((e) => [e.selector, e.group])).toEqual([
+  expect(result.elements.map((e, i) => [uniqueSelector(result.elements, i), e.group]).slice(2)).toEqual([
     ['#\\31 \\:a', '#\\31 \\:a'],
     ['.invoice-card', '.invoice-card'],
     ['.notes', '.notes'],
@@ -79,6 +81,18 @@ test('builds selectors that survive odd ids, utility classes and repeats', async
   ]);
 });
 
+test('namespaced tags from Word are escaped', async () => {
+  const result = await captureHtml('<p class="MsoNormal">Dear customer<o:p></o:p></p><div><o:p>x</o:p></div>');
+  expect(result.elements.map((e) => e.group)).toContain('.MsoNormal > o\\:p');
+});
+
+test('form fields named like DOM properties do not hide the form', async () => {
+  const fields = ['children', 'id', 'style', 'parentElement', 'textContent'].map((name) => `<input name="${name}">`).join('');
+  const result = await captureHtml(`<form class="booking">${fields}<p id="after">x</p></form>`);
+  expect(elementIn(result, '.booking').fragments).toHaveLength(1);
+  expect(elementIn(result, '#after').fragments).toHaveLength(1);
+});
+
 test('tells utility classes from names that merely start like one', async () => {
   const names = ['items', 'top-bar', 'text-block', 'left-panel', 'table-totals'];
   const utilities = ['items-center', 'top-0', 'text-gray-500', 'mt-4', 'grid-cols-2', 'max-w-3xl', 'bg-white', 'flex-col', 'hover:underline'];
@@ -86,6 +100,23 @@ test('tells utility classes from names that merely start like one', async () => 
   const groups = result.elements.slice(2).map((e) => e.group);
   expect(groups.slice(0, names.length)).toEqual(names.map((name) => `.${name}`));
   expect(groups.slice(names.length).every((group) => group.startsWith('body > div'))).toBe(true);
+});
+
+test('measuring a long table asks the document for each kind of element, not for each element', async () => {
+  const page = await browser().newPage();
+  await page.setContent(`<table class="items"><tbody>${'<tr><td>1<td>2<td>3</tr>'.repeat(1000)}</tbody></table>`);
+  await page.evaluate(() => {
+    const original = Document.prototype.querySelectorAll;
+    Object.assign(window, { queries: 0 });
+    Document.prototype.querySelectorAll = function (this: Document, selector: string) {
+      (window as unknown as { queries: number }).queries++;
+      return original.call(this, selector);
+    } as typeof original;
+  });
+  const { elements } = await page.evaluate(collectFacts, 20_000);
+  expect(elements.length).toBeGreaterThan(4000);
+  expect(await page.evaluate(() => (window as unknown as { queries: number }).queries)).toBeLessThan(20);
+  await page.close();
 });
 
 test('a strict CSP does not block the patch or the probe', async () => {

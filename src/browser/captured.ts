@@ -12,6 +12,8 @@ export interface Capture {
   /** Chromium shrank the document because its content was too wide. */
   shrunk: boolean;
   elements: ElementFacts[];
+  /** For each group with several matches, the indexes of all of them. -1 stands for an element that was not audited. */
+  shared: Map<string, number[]>;
   /** Painted fragments, indexed like `elements`. */
   fragments: Fragment[][];
   /** Low resolution pixels, one per point. */

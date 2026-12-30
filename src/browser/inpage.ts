@@ -4,10 +4,12 @@ export type Rgba = [r: number, g: number, b: number, a: number];
 
 export interface ElementFacts {
   tag: string;
-  /** Matches this element only. */
-  selector: string;
   /** Matches this element and its siblings in kind. Used for grouping and for the patch. */
   group: string;
+  /** The group matches nothing else in the document. */
+  alone: boolean;
+  /** Tells this element from its siblings, for example `li:nth-of-type(2)`. */
+  step: string;
   text: string;
   /** Index of the parent element, or -1. */
   parent: number;
@@ -67,7 +69,15 @@ export function removeSentinels(): void {
   for (const sentinel of document.querySelectorAll('[data-printloupe-sentinel]')) sentinel.remove();
 }
 
-export function collectFacts(limit: number): { elements: ElementFacts[]; overflow: number; total: number } {
+export interface PageFacts {
+  elements: ElementFacts[];
+  /** For each group with several matches, the indexes of all of them. -1 stands for an element that was not audited. */
+  shared: [group: string, matches: number[]][];
+  overflow: number;
+  total: number;
+}
+
+export function collectFacts(limit: number): PageFacts {
   const SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TITLE', 'TEMPLATE', 'NOSCRIPT', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'SOURCE', 'TRACK', 'COL', 'COLGROUP', 'HEAD', 'BASE']);
   const REPLACED = new Set(['IMG', 'SVG', 'CANVAS', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED', 'INPUT', 'SELECT', 'TEXTAREA', 'HR']);
   const NAMED_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'TR', 'TH', 'TD', 'THEAD', 'TBODY', 'TFOOT', 'TABLE', 'FIGURE', 'NAV', 'BUTTON', 'HEADER', 'FOOTER', 'MAIN', 'ASIDE', 'SECTION', 'ARTICLE', 'BLOCKQUOTE', 'PRE', 'MARK', 'CODE', 'LI', 'UL', 'OL']);
@@ -99,7 +109,20 @@ export function collectFacts(limit: number): { elements: ElementFacts[]; overflo
     return rgba;
   };
 
-  const matches = (root: ParentNode, selector: string) => root.querySelectorAll(selector).length;
+  // A form field named "id" or "children" hides the form's own property, so read it from the prototype.
+  const read = <T extends object, K extends keyof T>(node: T, key: K): T[K] => Reflect.get(Object.getPrototypeOf(node), key, node);
+
+  const found: Element[] = [document.documentElement, document.body];
+  const answers = new Map<string, Element[]>();
+  const matching = (selector: string): Element[] => {
+    let answer = answers.get(selector);
+    if (!answer) answers.set(selector, (answer = [...document.querySelectorAll(selector)]));
+    return answer;
+  };
+  /** Selectors that spell out the way to one element, so they need no lookup. */
+  const paths = new Set<string>();
+  const isAlone = (group: string) => group.includes('>>>') || paths.has(group) || matching(group).length === 1;
+
   const groups = new Map<Element, string>();
   const groupOf = (element: Element): string => {
     const known = groups.get(element);
@@ -110,44 +133,51 @@ export function collectFacts(limit: number): { elements: ElementFacts[]; overflo
   };
   const buildGroup = (element: Element): string => {
     const root = element.getRootNode() as Document | ShadowRoot;
-    if (root instanceof ShadowRoot) return `${groupOf(root.host)} >>> ${element.localName}`;
-    if (element === document.body || element === document.documentElement) return element.localName;
-    if (element.id && matches(root, `#${CSS.escape(element.id)}`) === 1) return `#${CSS.escape(element.id)}`;
+    const tag = CSS.escape(element.localName);
+    if (root instanceof ShadowRoot) return `${groupOf(root.host)} >>> ${tag}`;
+    if (element === document.body || element === document.documentElement) return tag;
+    const id = `#${CSS.escape(read(element, 'id'))}`;
+    if (id !== '#' && matching(id).length === 1) return id;
     // Classes on table cells are usually about alignment, and shared by headers and body cells.
     const cell = element.localName === 'th' || element.localName === 'td';
-    const name = cell ? undefined : [...element.classList].find((token) => !UTILITY.test(token));
+    const name = cell ? undefined : [...read(element, 'classList')].find((token) => !UTILITY.test(token));
     if (name) return `.${CSS.escape(name)}`;
     if (NAMED_TAGS.has(element.tagName)) {
-      for (let scope = element.parentElement; scope && scope !== document.body; scope = scope.parentElement) {
-        if (scope.id || [...scope.classList].some((token) => !UTILITY.test(token))) {
-          const inside = element.localName === 'tr' && element.parentElement!.localName === 'tbody' ? 'tbody tr' : element.localName;
+      for (let scope = read(element, 'parentElement'); scope && scope !== document.body; scope = read(scope, 'parentElement')) {
+        if (read(scope, 'id') || [...read(scope, 'classList')].some((token) => !UTILITY.test(token))) {
+          const inside = element.localName === 'tr' && read(element, 'parentElement')!.localName === 'tbody' ? 'tbody tr' : tag;
           return `${groupOf(scope)} ${inside}`.replace(/ tbody tbody /, ' tbody ');
         }
       }
-      return element.localName;
+      return tag;
     }
     return pathTo(element);
   };
   const pathTo = (element: Element): string => {
-    const parent = element.parentElement;
-    if (!parent || element === document.body) return element.localName;
-    const twins = [...parent.children].filter((child) => child.localName === element.localName);
-    const step = twins.length > 1 ? `${element.localName}:nth-of-type(${twins.indexOf(element) + 1})` : element.localName;
-    const base = selectorOf(parent);
-    return `${base} > ${step}`;
+    const parent = groupOf(read(element, 'parentElement')!);
+    const path = `${isAlone(parent) ? parent : pathTo(read(element, 'parentElement')!)} > ${stepOf(element)}`;
+    paths.add(path);
+    return path;
   };
-  const selectorOf = (element: Element): string => {
-    if (element === document.body) return 'body';
-    const group = groupOf(element);
-    if (group.includes('>>>') || matches(document, group) === 1) return group;
-    return pathTo(element);
+  const steps = new Map<Element, string>();
+  const stepOf = (element: Element): string => {
+    const parent = read(element, 'parentElement');
+    if (!steps.has(element) && parent) {
+      const twins = new Map<string, Element[]>();
+      for (const child of read(parent, 'children')) {
+        const kin = twins.get(child.localName);
+        if (kin) kin.push(child);
+        else twins.set(child.localName, [child]);
+      }
+      for (const [name, kin] of twins) kin.forEach((child, i) => steps.set(child, CSS.escape(name) + (kin.length > 1 ? `:nth-of-type(${i + 1})` : '')));
+    }
+    return steps.get(element) ?? CSS.escape(element.localName);
   };
 
-  const found: Element[] = [document.documentElement, document.body];
   let total = 0;
   const walk = (parent: ParentNode) => {
-    for (const child of parent.children) {
-      if (SKIP.has(child.tagName) || (child as HTMLElement).dataset?.printloupeSentinel !== undefined) continue;
+    for (const child of read(parent, 'children')) {
+      if (SKIP.has(child.tagName) || child.hasAttribute('data-printloupe-sentinel')) continue;
       total++;
       if (found.length < limit) found.push(child);
       if (child.localName === 'svg') continue;
@@ -166,7 +196,7 @@ export function collectFacts(limit: number): { elements: ElementFacts[]; overflo
   for (const element of found) {
     const style = getComputedStyle(element);
     const rect = element.getBoundingClientRect();
-    const parentElement = element.parentElement ?? (element.getRootNode() as ShadowRoot).host ?? null;
+    const parentElement = read(element, 'parentElement') ?? (element.getRootNode() as ShadowRoot).host ?? null;
     const parent = parentElement ? (indexOf.get(parentElement) ?? -1) : -1;
     const up = elements[parent];
     const parentStyle = parentElement ? getComputedStyle(parentElement) : null;
@@ -175,12 +205,13 @@ export function collectFacts(limit: number): { elements: ElementFacts[]; overflo
     transparentWithin.push(opacity[index]! < 0.05);
 
     const tag = element.localName;
-    const names = `${element.id} ${element.getAttribute('class') ?? ''}`;
+    const names = `${read(element, 'id')} ${element.getAttribute('class') ?? ''}`;
     const inTable = /^(?:table|thead|tbody|tfoot|tr|th|td|caption)$/.test(tag);
     const boxed =
       style.boxShadow !== 'none' ||
       [style.borderTopStyle, style.borderRightStyle, style.borderBottomStyle, style.borderLeftStyle].every((side) => side !== 'none' && side !== 'hidden');
-    const hasText = Boolean(element.textContent?.trim());
+    const text = read(element, 'textContent') ?? '';
+    const hasText = Boolean(text.trim());
     const block = !style.display.startsWith('inline') && style.display !== 'contents';
     const section = element.closest('thead,tbody,tfoot')?.localName as ElementFacts['section'] | undefined;
 
@@ -201,8 +232,9 @@ export function collectFacts(limit: number): { elements: ElementFacts[]; overflo
     let stretched = false;
     if (element instanceof HTMLElement && block && !inTable && rect.height >= innerHeight * 0.9) {
       const saved = element.getAttribute('style');
-      element.style.setProperty('height', 'auto', 'important');
-      element.style.setProperty('min-height', '0', 'important');
+      const inline = read(element, 'style');
+      inline.setProperty('height', 'auto', 'important');
+      inline.setProperty('min-height', '0', 'important');
       stretched = element.getBoundingClientRect().height < rect.height - 2;
       if (saved === null) element.removeAttribute('style');
       else element.setAttribute('style', saved);
@@ -211,9 +243,10 @@ export function collectFacts(limit: number): { elements: ElementFacts[]; overflo
     const scrolls = style.overflowX === 'auto' || style.overflowX === 'scroll';
     elements.push({
       tag,
-      selector: selectorOf(element),
       group: groupOf(element),
-      text: (element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
+      alone: isAlone(groupOf(element)),
+      step: stepOf(element),
+      text: text.replace(/\s+/g, ' ').trim().slice(0, 60),
       parent,
       fixedRoot: style.position === 'fixed' ? index : (up?.fixedRoot ?? -1),
       clipped: Boolean(up?.clipped) || (parentElement !== document.body && parentElement !== document.documentElement && (parentStyle?.overflowX ?? 'visible') !== 'visible'),
@@ -222,7 +255,7 @@ export function collectFacts(limit: number): { elements: ElementFacts[]; overflo
       display: style.display,
       position: style.position,
       visible: style.visibility === 'visible' && !transparentWithin[index] && rect.width > 0 && rect.height > 0 && element.checkVisibility(),
-      ownText: [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue!.trim() !== ''),
+      ownText: [...read(element, 'childNodes')].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue!.trim() !== ''),
       replaced: REPLACED.has(element.tagName.toUpperCase()),
       rect: { left: rect.left, right: rect.right, width: rect.width, height: rect.height },
       scrollCut: scrolls ? Math.max(0, element.scrollWidth - element.clientWidth) : 0,
@@ -241,7 +274,10 @@ export function collectFacts(limit: number): { elements: ElementFacts[]; overflo
       chrome,
     });
   }
-  return { elements, total, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
+  const shared = [...new Set(elements.filter(({ alone }) => !alone).map(({ group }) => group))].map(
+    (group): PageFacts['shared'][number] => [group, matching(group).map((element) => indexOf.get(element) ?? -1)],
+  );
+  return { elements, shared, total, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
 }
 
 // Gives element n the background colour n + 1. Backgrounds never move a page break.
@@ -256,7 +292,8 @@ export function paintProbe(): void {
   (window as unknown as { __printloupe: (HTMLElement | SVGElement)[] }).__printloupe.forEach((element, index) => {
     if (element === document.documentElement || element === document.body) return;
     const id = index + 1;
-    element.style.setProperty('background', `rgb(${id >> 16} ${(id >> 8) & 255} ${id & 255})`, 'important');
-    element.style.setProperty('print-color-adjust', 'exact', 'important');
+    const inline = Reflect.get(Object.getPrototypeOf(element), 'style', element) as CSSStyleDeclaration;
+    inline.setProperty('background', `rgb(${id >> 16} ${(id >> 8) & 255} ${id & 255})`, 'important');
+    inline.setProperty('print-color-adjust', 'exact', 'important');
   });
 }

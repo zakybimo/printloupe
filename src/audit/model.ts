@@ -3,8 +3,9 @@ import type { ElementFacts, Rgba } from '../browser/inpage.js';
 import type { CssRule, Finding, Fragment, RuleId, Severity } from '../core/types.js';
 
 export interface Hit {
-  /** What the finding is grouped by. Defaults to the element's own group. */
   element: ElementFacts;
+  /** What the finding is grouped by. Defaults to the element's own group. */
+  selector?: string;
   severity: Severity;
   message: string;
   evidence: string;
@@ -19,9 +20,10 @@ export const SEVERITIES: Severity[] = ['error', 'warn', 'info'];
 export function toFindings(rule: RuleId, hits: Hit[]): Finding[] {
   const groups = new Map<string, Hit[]>();
   for (const hit of hits) {
-    const group = groups.get(hit.element.group);
+    const selector = hit.selector ?? hit.element.group;
+    const group = groups.get(selector);
     if (group) group.push(hit);
-    else groups.set(hit.element.group, [hit]);
+    else groups.set(selector, [hit]);
   }
   return [...groups].map(([selector, members]) => {
     const lead = members.reduce((a, b) => (SEVERITIES.indexOf(b.severity) < SEVERITIES.indexOf(a.severity) ? b : a));
@@ -57,6 +59,21 @@ export function hasAncestor(elements: ElementFacts[], index: number, test: (ance
     if (test(up)) return true;
   }
   return false;
+}
+
+/** The broadest selector for an element whose every match passes the test, so a fix never reaches anything else. */
+export function selectorFor({ elements, shared }: Pick<Capture, 'elements' | 'shared'>, index: number, fits: (match: number) => boolean): string {
+  const { group, tag, step } = elements[index]!;
+  const matches = shared.get(group);
+  if (!matches || matches.every((i) => i >= 0 && fits(i))) return group;
+  const sameTag = /^\.\S+$/.test(group) && matches.every((i) => i >= 0 && (elements[i]!.tag !== tag || fits(i)));
+  return sameTag ? `${step.replace(/:nth-of-type\(\d+\)$/, '')}${group}` : uniqueSelector(elements, index);
+}
+
+/** Matches this element only. */
+export function uniqueSelector(elements: ElementFacts[], index: number): string {
+  const { group, alone, step, parent } = elements[index]!;
+  return alone || parent < 0 ? group : `${uniqueSelector(elements, parent)} > ${step}`;
 }
 
 /** Something a reader would see, in the normal flow of the document. */
