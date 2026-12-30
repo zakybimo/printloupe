@@ -52,7 +52,7 @@ A4 portrait, default margins: 3 pages
 The generated patch clears all of them (A4: 3 to 2 pages). See it with "printloupe inspect", or get the CSS from --markdown or --json.
 ```
 
-The exit code is 0 when the page passes, 1 when it has findings, and 2 when it could not be checked.
+The exit code is 0 when the page passes, 1 when it has errors, and 2 when it could not be checked. With `--fail-on warn`, warnings give 1 as well.
 
 | Option | Effect |
 | --- | --- |

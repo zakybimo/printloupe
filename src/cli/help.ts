@@ -19,7 +19,8 @@ ${PAGE_OPTIONS}
 `,
   check: `Usage: printloupe check <url-or-html-file> [options]
 
-Audits the printed page and sets the exit code. 0: passed, 1: findings, 2: could not run.
+Audits the printed page and sets the exit code.
+0: passed, 1: findings at the --fail-on level or above, 2: could not run.
 
 Options:
 ${PAGE_OPTIONS}

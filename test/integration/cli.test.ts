@@ -120,6 +120,7 @@ test.concurrent('usage and runtime failures exit 2 with one plain message', asyn
   expect(await cli('check', 'clean.html', '--browser', 'gone.exe')).toMatchObject({ code: 2 });
   expect((await cli('--version')).out).toBe('0.1.0\n');
   expect((await cli('--help')).out).toContain('printloupe check');
+  expect((await cli('check', '--help')).out).toContain('1: findings at the --fail-on level');
 });
 
 test.concurrent('inspect serves the target with the chosen page options until stopped', async () => {
@@ -137,6 +138,8 @@ test.concurrent('demo serves three samples and opens the browser', async () => {
     const state = (await (await fetch(`${url}api/state`)).json()) as WorkbenchState;
     expect(state.documents.map((d) => d.slug)).toEqual(['invoice', 'resume', 'report']);
     expect(opened).toEqual([url]);
+    // The resume only goes wrong next to US Letter.
+    expect(state.documents.map((d) => d.papers)).toEqual([['a4'], ['a4', 'letter'], ['a4']]);
   });
 });
 

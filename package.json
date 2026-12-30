@@ -14,6 +14,12 @@
     "devtools",
     "cli"
   ],
+  "homepage": "https://github.com/zakybimo/printloupe#readme",
+  "bugs": "https://github.com/zakybimo/printloupe/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zakybimo/printloupe.git"
+  },
   "license": "MIT",
   "type": "module",
   "bin": {
