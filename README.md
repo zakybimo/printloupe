@@ -92,7 +92,7 @@ jobs:
 | --- | --- | --- |
 | `trailing-blank-page` | error | The last page is blank, or its content covers 5% or less of the height |
 | `horizontal-overflow` | error, warn | Content is cut off at the paper edge or inside a scroll container. A warning if Chromium shrank the whole page to make it fit |
-| `split-element` | error, warn | A table row, figure or signature block is cut by a page break. A warning for cards. Boxes taller than 60% of a page are left alone |
+| `split-element` | error, warn | A table row, figure or signature block is cut by a page break. A warning for cards, which also covers a figure inside one. Boxes taller than 60% of a page are left alone |
 | `orphan-heading` | warn | A heading sits at the foot of a page and its content starts on the next one |
 | `missing-thead-repeat` | warn | A table continues on a page without its column headers |
 | `background-loss` | warn | A background carries meaning and disappears when background graphics are off |

@@ -128,6 +128,15 @@ describe('split-element', () => {
     expect(all.map((f) => [f.severity, f.selector])).toEqual([['warn', '.card']]);
   });
 
+  test('a table row or signature cut inside a card is still an error', async () => {
+    const card = (body: string) => `${reset}${spacer(PAGE - 130)}<div class="card" style="border:1px solid">${body}</div>`;
+    const row = '<tr><td>a<br>b<br>c<br>d</td></tr>';
+    const table = findings(await captureHtml(card(`<table class="items">${row.repeat(3)}</table>`)), 'split-element');
+    expect(table.map((f) => [f.severity, f.selector])).toEqual([['error', '.items tbody tr'], ['warn', '.card']]);
+    const signed = findings(await captureHtml(card(`${spacer(80)}<div class="signature">a<br>b<br>c<br>d</div>`)), 'split-element');
+    expect(signed.map((f) => [f.severity, f.selector])).toEqual([['error', '.signature'], ['warn', '.card']]);
+  });
+
   test('a signature block is an error', async () => {
     const html = `${reset}${spacer(PAGE - 50)}<div class="signature-block">Signed<br>by<br>us<br>and<br>you</div>`;
     expect(findings(await captureHtml(html), 'split-element')[0]).toMatchObject({ severity: 'error', selector: '.signature-block' });

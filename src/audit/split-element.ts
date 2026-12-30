@@ -8,7 +8,8 @@ const LARGEST_UNIT = 0.6;
 export function splitElement({ elements, fragments, sheets }: Capture): Hit[] {
   const pageHeight = sheets[0]!.printable.height;
   const hits: Hit[] = [];
-  const reported = new Set<number>();
+  const cards = new Set<number>();
+  const units = new Set<number>();
 
   elements.forEach((element, i) => {
     const { role } = element;
@@ -17,8 +18,10 @@ export function splitElement({ elements, fragments, sheets }: Capture): Hit[] {
     if (parts.length < 2) return;
     const height = parts.reduce((sum, f) => sum + f.height, 0);
     if (height > pageHeight * LARGEST_UNIT) return;
-    if (hasAncestor(elements, i, (up) => reported.has(up))) return;
-    reported.add(i);
+    // A card and its figure are cut as one. A row or signature in it keeps its own, more severe finding.
+    const alreadySaid = role === 'card' || role === 'figure' ? (up: number) => cards.has(up) || units.has(up) : (up: number) => units.has(up);
+    if (hasAncestor(elements, i, alreadySaid)) return;
+    (role === 'card' ? cards : units).add(i);
 
     const alreadyAvoids = element.breakInside.startsWith('avoid');
     hits.push({
