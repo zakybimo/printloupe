@@ -1,11 +1,13 @@
 import { statSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { UserError } from './errors.js';
 
 export interface Target {
   url: string;
   label: string;
+  /** For reports, which get shared: without credentials, and without the folders a local file is stored in. */
+  shown: string;
   /** Absolute path when the target is a local file. */
   file: string | null;
 }
@@ -13,10 +15,13 @@ export interface Target {
 export function resolveTarget(input: string, cwd = process.cwd()): Target {
   if (/^https?:\/\//i.test(input)) {
     const url = parseUrl(input);
-    return { url: url.href, label: url.host + (url.pathname === '/' ? '' : url.pathname) + url.search, file: null };
+    const { href } = url;
+    url.username = '';
+    url.password = '';
+    return { url: href, label: url.host + (url.pathname === '/' ? '' : url.pathname) + url.search, shown: url.href, file: null };
   }
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(input) && !/^file:/i.test(input)) {
-    throw new UserError(`Cannot open ${input}. Only http, https and local files are supported.`);
+    throw new UserError(`Cannot open ${withoutCredentials(input)}. Only http, https and local files are supported.`);
   }
 
   const file = /^file:/i.test(input) ? fileURLToPath(input) : resolve(cwd, input);
@@ -26,13 +31,20 @@ export function resolveTarget(input: string, cwd = process.cwd()): Target {
     throw new UserError(`No file at ${file}.${looksLikeHost ? ` Did you mean http://${input}?` : ''}`);
   }
   if (stats.isDirectory()) throw new UserError(`${file} is a folder. Point at an HTML file inside it.`);
-  return { url: pathToFileURL(file).href, label: basename(file), file };
+  return { url: pathToFileURL(file).href, label: basename(file), shown: shownPath(file, cwd), file };
+}
+
+function shownPath(file: string, cwd: string): string {
+  const path = relative(cwd, file);
+  return path.startsWith('..') || isAbsolute(path) ? basename(file) : path.split(sep).join('/');
 }
 
 function parseUrl(input: string): URL {
   try {
     return new URL(input);
   } catch {
-    throw new UserError(`${input} is not a valid URL.`);
+    throw new UserError(`${withoutCredentials(input)} is not a valid URL.`);
   }
 }
+
+const withoutCredentials = (input: string) => input.replace(/\/\/[^/]*@/, '//');

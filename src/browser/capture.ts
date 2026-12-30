@@ -87,11 +87,11 @@ async function load(page: Page, target: Target): Promise<void> {
   try {
     response = await page.goto(target.url, { waitUntil: 'load', timeout: LOAD_TIMEOUT });
   } catch (error) {
-    const reason = String(error).match(/net::(\w+)|Timeout \d+ms exceeded/)?.[0] ?? String(error);
-    throw new UserError(`Could not load ${target.url}: ${reason.replace('net::', '')}.`);
+    const reason = String(error).match(/net::(\w+)|Timeout \d+ms exceeded/)?.[0] ?? String(error).replaceAll(target.url, target.shown);
+    throw new UserError(`Could not load ${target.shown}: ${reason.replace('net::', '')}.`);
   }
   if (response && response.status() >= 400) {
-    throw new UserError(`${target.url} answered ${response.status()}. Nothing was audited.`);
+    throw new UserError(`${target.shown} answered ${response.status()}. Nothing was audited.`);
   }
   if (/^https?:/.test(target.url)) {
     await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});

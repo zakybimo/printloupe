@@ -60,7 +60,9 @@ Findings are grouped by rule and selector, with one location per fragment.
 - **Papers:** A4, Letter, Legal, and an 80 x 200 mm slice for thermal rolls, which ignores landscape.
 - **Margins:** none 0, narrow 5 mm, default 10 mm, wide 25 mm. If `@page` overrides them the result says so.
 - **Exit codes:** 0 pass, 1 findings at or above `--fail-on` (default `error`), 2 usage or runtime failure.
-- **Server:** binds to `127.0.0.1`, rejects foreign `Host` headers, and never accepts a target from a request.
+- **Server:** binds to `127.0.0.1`, rejects foreign `Host` headers and requests from other sites, and never accepts a target from a request. A link from another site may still open the workbench page.
+- **Sandbox:** Chromium keeps its sandbox, which Playwright turns off by default. `--no-sandbox` or `PRINTLOUPE_NO_SANDBOX=1` gives it up for containers.
+- **Reports get shared:** they name the target without credentials and without local folders, and terminal output drops control codes that came from the page.
 - **Watch:** watches the local files Chromium actually requested, not a glob.
 - **Layout:** `tsc` builds the Node side and Vite builds a Preact workbench into `dist/workbench`.
 

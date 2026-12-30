@@ -30,6 +30,14 @@ test('terminal output for a clean page', () => {
   expect(terminalReport(result([]), { color: false })).toContain('No print problems found.');
 });
 
+test('text from the page cannot send control codes to the terminal', () => {
+  const hostile = 'Title \u001b]0;owned\u0007\u001b[31mred\u009b2J\u202e\r';
+  const all = result([finding({ evidence: hostile, message: hostile, selector: hostile, advice: hostile, fix: null })], { target: hostile, browser: hostile });
+  const text = terminalReport(all, { color: false });
+  expect(text).toContain('Title red');
+  expect(text.replaceAll('\n', '')).not.toMatch(/[\p{Cc}\u202e]/u);
+});
+
 test('a partial patch says what is left', () => {
   const patch = { css: 'x', followUps: [], remaining: ['b'], introduced: [], hidden: [], pages: [{ paper: 'a4' as const, before: 2, after: 2 }] };
   const text = terminalReport(result([finding(), finding({ id: 'b' })], { patch }), { color: false });

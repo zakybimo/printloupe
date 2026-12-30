@@ -11,7 +11,7 @@ import type { Io } from './main.js';
 export async function serve(command: InspectCommand | DemoCommand, io: Io): Promise<void> {
   const documents = command.command === 'demo' ? SAMPLES : [inspected(command, io.cwd)];
   const watch = command.command === 'inspect' && command.watch;
-  const session = await Session.start(command.browser);
+  const session = await Session.start(command);
   try {
     const bench = await startWorkbench({
       session,

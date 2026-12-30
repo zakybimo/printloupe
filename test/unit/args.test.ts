@@ -19,6 +19,13 @@ describe('parseCli', () => {
     expect(parseCli(['demo', '--no-open'])).toMatchObject({ open: false });
   });
 
+  test('the sandbox is only given up when asked', () => {
+    for (const argv of [['a.html'], ['check', 'a.html'], ['demo']]) {
+      expect(parseCli(argv)).toMatchObject({ sandbox: undefined });
+      expect(parseCli([...argv, '--no-sandbox'])).toMatchObject({ sandbox: false });
+    }
+  });
+
   test('help and version', () => {
     expect(parseCli([])).toEqual({ command: 'help', topic: null });
     expect(parseCli(['check', '--help'])).toEqual({ command: 'help', topic: 'check' });

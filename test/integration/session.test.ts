@@ -1,7 +1,7 @@
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { resolveTarget } from '../../src/core/target.js';
 import { buildPatch } from '../../src/patch.js';
 import { Session } from '../../src/session.js';
@@ -39,6 +39,22 @@ test.each([
   expect(finding, `expected a ${rule} finding`).toBeDefined();
   expect(finding!.fix).not.toBeNull();
   expect(result.patch!.remaining).toEqual([]);
+});
+
+test('Chromium keeps its sandbox unless told otherwise', async () => {
+  const flags = async (from: Session) => {
+    const cdp = await from['browser'].newBrowserCDPSession();
+    return (await cdp.send('SystemInfo.getInfo')).commandLine;
+  };
+  expect(await flags(session)).not.toContain('--no-sandbox');
+  const open = await Session.start({ sandbox: false });
+  expect(await flags(open)).toContain('--no-sandbox');
+  await open.close();
+  vi.stubEnv('PRINTLOUPE_NO_SANDBOX', '1');
+  const container = await Session.start();
+  vi.unstubAllEnvs();
+  expect(await flags(container)).toContain('--no-sandbox');
+  await container.close();
 });
 
 test('reports page counts before and after the patch', async () => {

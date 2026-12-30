@@ -64,6 +64,11 @@ The exit code is 0 when the page passes, 1 when it has findings, and 2 when it c
 | `--html report.html` | Write a report with the rendered sheets |
 | `--pdf out.pdf` | Keep the PDF, one file per paper |
 | `--browser <path>` | Use a specific browser. `PRINTLOUPE_BROWSER` does the same |
+| `--no-sandbox` | Run Chromium without its sandbox. `PRINTLOUPE_NO_SANDBOX=1` does the same |
+
+Chromium runs in its sandbox, because the page being checked may come from anywhere. Some containers, and Ubuntu 23.10 or newer with a Playwright Chromium, do not allow that. printloupe then exits with 2 and says so. Pass `--no-sandbox` only for pages you trust.
+
+Reports leave out a user name and password in the URL, and the folders a local file is stored in.
 
 GitHub's Ubuntu runners already have Chrome:
 

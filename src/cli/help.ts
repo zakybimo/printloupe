@@ -1,7 +1,10 @@
+const BROWSER_OPTIONS = `  --browser <path>      Use this Chromium, Chrome or Edge instead of searching for one
+  --no-sandbox          Run Chromium without its sandbox, for containers that need it.
+                        Only for pages you trust. PRINTLOUPE_NO_SANDBOX=1 does the same`;
 const PAGE_OPTIONS = `  --paper <list>        a4, letter, legal, thermal. Separate several with commas (default: a4)
   --landscape           Turn the sheet sideways
   --margins <size>      none, narrow, default, wide (default: default)
-  --browser <path>      Use this Chromium, Chrome or Edge instead of searching for one`;
+${BROWSER_OPTIONS}`;
 
 const TOPICS = {
   inspect: `Usage: printloupe [inspect] <url-or-html-file> [options]
@@ -33,7 +36,7 @@ Opens the workbench with three sample documents that print badly.
 Options:
   --no-open             Do not open a browser
   -p, --port <number>   Port to listen on (default: 4747, or the next free one)
-  --browser <path>      Use this Chromium, Chrome or Edge instead of searching for one
+${BROWSER_OPTIONS}
 `,
 };
 

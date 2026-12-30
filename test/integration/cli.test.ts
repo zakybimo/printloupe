@@ -1,4 +1,6 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
@@ -83,6 +85,31 @@ test.concurrent('--html writes a self-contained, escaped report that prints clea
   const self = await cli('check', 'report.html', '--fail-on', 'warn', '--paper', 'a4,letter');
   expect(self.out).toContain('No print problems found.');
   expect(self.code).toBe(0);
+});
+
+test.concurrent('no report format repeats the credentials of the page', async () => {
+  const site = createServer((_, response) => response.setHeader('content-type', 'text/html').end('<title>t</title><nav>Menu</nav>')).listen(0, '127.0.0.1');
+  await new Promise((done) => site.once('listening', done));
+  const { port } = site.address() as AddressInfo;
+  const url = `http://robin:hunter2@127.0.0.1:${port}/`;
+  const runs = await Promise.all([['--html', 'private.html'], ['--json'], ['--markdown']].map((format) => cli('check', url, ...format)));
+  const written = [...runs.flatMap(({ out, err }) => [out, err]), await readFile(join(folder, 'private.html'), 'utf8')].join('');
+  expect(written).toContain(`http://127.0.0.1:${port}/`);
+  expect(written).not.toMatch(/robin|hunter2/);
+  site.close();
+  const refused = await cli('check', 'http://robin:hunter2@127.0.0.1:9/');
+  expect(refused.err).toContain('Could not load http://127.0.0.1:9/');
+  expect(refused.err).not.toContain('hunter2');
+});
+
+test.concurrent('a report about a local file does not reveal where it is stored', async () => {
+  const { out } = await cli('check', join(folder, 'warn.html'), '--json');
+  expect((JSON.parse(out) as CheckResult).target).toBe('warn.html');
+  expect(out).not.toContain('printloupe cli');
+});
+
+test.concurrent('errors cannot send control codes to the terminal', async () => {
+  expect((await cli('check', 'x\u001b[31m.html')).err).not.toContain('\u001b');
 });
 
 test.concurrent('usage and runtime failures exit 2 with one plain message', async () => {

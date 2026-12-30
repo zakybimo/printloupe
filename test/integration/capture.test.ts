@@ -14,7 +14,7 @@ const serve = async (respond: Parameters<typeof createServer>[1]) => {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, close: () => server.close() };
 };
 const open = (url: string, patchCss = '') =>
-  capture({ browser: browser(), engine: engine(), target: { url, label: url, file: null }, setup: resolveSetup({ paper: 'a4' }), patchCss });
+  capture({ browser: browser(), engine: engine(), target: { url, label: url, shown: url, file: null }, setup: resolveSetup({ paper: 'a4' }), patchCss });
 
 test('reports real sheets and the printable box', async () => {
   const result = await captureHtml('<p>Hello</p>');

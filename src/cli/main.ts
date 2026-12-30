@@ -4,7 +4,7 @@ import { UserError } from '../core/errors.js';
 import { resolveTarget } from '../core/target.js';
 import { htmlReport } from '../report/html.js';
 import { markdownReport } from '../report/markdown.js';
-import { terminalReport } from '../report/terminal.js';
+import { printable, terminalReport } from '../report/terminal.js';
 import { Session } from '../session.js';
 import { VERSION } from '../version.js';
 import { parseCli, type CheckCommand } from './args.js';
@@ -40,14 +40,15 @@ export async function run(argv: string[], io: Io): Promise<number> {
         return 0;
     }
   } catch (error) {
-    io.err(`printloupe: ${error instanceof UserError ? error.message : ((error as Error).stack ?? String(error))}\n`);
+    const message = error instanceof UserError ? error.message : ((error as Error).stack ?? String(error));
+    io.err(`printloupe: ${message.split('\n').map(printable).join('\n')}\n`);
     return 2;
   }
 }
 
 async function check(command: CheckCommand, io: Io): Promise<number> {
   const target = resolveTarget(command.target, io.cwd);
-  const session = await Session.start(command.browser);
+  const session = await Session.start(command);
   try {
     const { audit, ...result } = await session.check(target, command);
 

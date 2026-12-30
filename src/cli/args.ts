@@ -7,10 +7,15 @@ interface PageOptions {
   papers: PaperName[];
   orientation: Orientation;
   margins: MarginName;
-  browser: string | undefined;
 }
 
-export interface InspectCommand extends PageOptions {
+interface BrowserOptions {
+  browser: string | undefined;
+  /** Undefined leaves the choice to PRINTLOUPE_NO_SANDBOX. */
+  sandbox: false | undefined;
+}
+
+export interface InspectCommand extends PageOptions, BrowserOptions {
   command: 'inspect';
   target: string;
   watch: boolean;
@@ -18,7 +23,7 @@ export interface InspectCommand extends PageOptions {
   port: number | null;
 }
 
-export interface CheckCommand extends PageOptions {
+export interface CheckCommand extends PageOptions, BrowserOptions {
   command: 'check';
   target: string;
   failOn: 'error' | 'warn';
@@ -27,17 +32,16 @@ export interface CheckCommand extends PageOptions {
   pdf: string | null;
 }
 
-export interface DemoCommand {
+export interface DemoCommand extends BrowserOptions {
   command: 'demo';
   open: boolean;
   port: number | null;
-  browser: string | undefined;
 }
 
 type Topic = 'inspect' | 'check' | 'demo';
 export type Command = InspectCommand | CheckCommand | DemoCommand | { command: 'help'; topic: Topic | null } | { command: 'version' };
 
-const HELP = { help: { type: 'boolean', short: 'h' }, browser: { type: 'string' } } satisfies ParseArgsOptionsConfig;
+const COMMON = { help: { type: 'boolean', short: 'h' }, browser: { type: 'string' }, 'no-sandbox': { type: 'boolean' } } satisfies ParseArgsOptionsConfig;
 const PAGE = { paper: { type: 'string' }, landscape: { type: 'boolean' }, margins: { type: 'string' } } satisfies ParseArgsOptionsConfig;
 
 export function parseCli(argv: string[]): Command {
@@ -51,7 +55,7 @@ export function parseCli(argv: string[]): Command {
 
 function parseInspect(args: string[]): Command {
   const { values, positionals } = parse(args, {
-    ...HELP,
+    ...COMMON,
     ...PAGE,
     watch: { type: 'boolean', short: 'w' },
     open: { type: 'boolean', short: 'o' },
@@ -62,6 +66,7 @@ function parseInspect(args: string[]): Command {
     command: 'inspect',
     target: onlyTarget('inspect', positionals),
     ...pageOptions(values),
+    ...browserOptions(values),
     watch: values.watch ?? false,
     open: values.open ?? false,
     port: parsePort(values.port),
@@ -70,7 +75,7 @@ function parseInspect(args: string[]): Command {
 
 function parseCheck(args: string[]): Command {
   const { values, positionals } = parse(args, {
-    ...HELP,
+    ...COMMON,
     ...PAGE,
     'fail-on': { type: 'string' },
     json: { type: 'boolean' },
@@ -86,6 +91,7 @@ function parseCheck(args: string[]): Command {
     command: 'check',
     target: onlyTarget('check', positionals),
     ...pageOptions(values),
+    ...browserOptions(values),
     failOn,
     format: values.json ? 'json' : values.markdown ? 'markdown' : 'text',
     html: values.html ?? null,
@@ -94,10 +100,10 @@ function parseCheck(args: string[]): Command {
 }
 
 function parseDemo(args: string[]): Command {
-  const { values, positionals } = parse(args, { ...HELP, 'no-open': { type: 'boolean' }, port: { type: 'string', short: 'p' } });
+  const { values, positionals } = parse(args, { ...COMMON, 'no-open': { type: 'boolean' }, port: { type: 'string', short: 'p' } });
   if (values.help) return { command: 'help', topic: 'demo' };
   if (positionals.length > 0) throw new UserError('demo takes no target. Use "printloupe inspect" for your own page.');
-  return { command: 'demo', open: !values['no-open'], port: parsePort(values.port), browser: values.browser };
+  return { command: 'demo', open: !values['no-open'], port: parsePort(values.port), ...browserOptions(values) };
 }
 
 function parse<T extends ParseArgsOptionsConfig>(args: string[], options: T) {
@@ -108,12 +114,15 @@ function parse<T extends ParseArgsOptionsConfig>(args: string[], options: T) {
   }
 }
 
-function pageOptions(values: { paper?: string; landscape?: boolean; margins?: string; browser?: string }): PageOptions {
+function browserOptions(values: { browser?: string; 'no-sandbox'?: boolean }): BrowserOptions {
+  return { browser: values.browser, sandbox: values['no-sandbox'] ? false : undefined };
+}
+
+function pageOptions(values: { paper?: string; landscape?: boolean; margins?: string }): PageOptions {
   return {
     papers: parsePapers(values.paper ?? 'a4'),
     orientation: values.landscape ? 'landscape' : 'portrait',
     margins: parseMargins(values.margins ?? 'default'),
-    browser: values.browser,
   };
 }
 

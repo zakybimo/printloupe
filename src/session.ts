@@ -14,6 +14,13 @@ import { PdfEngine } from './pdf/pdfium.js';
 import { hiddenContent } from './verify.js';
 import { VERSION } from './version.js';
 
+export interface SessionOptions {
+  /** Path of the browser to use instead of searching for one. */
+  browser?: string | undefined;
+  /** False runs Chromium without its sandbox. The default is true, unless PRINTLOUPE_NO_SANDBOX is 1. */
+  sandbox?: boolean | undefined;
+}
+
 export interface AuditRequest {
   papers: PaperName[];
   orientation?: Orientation;
@@ -47,14 +54,15 @@ export class Session {
     readonly browserName: string,
   ) {}
 
-  static async start(browserPath?: string): Promise<Session> {
-    const choice = findBrowser(defaultSearch(browserPath));
+  static async start({ browser: path, sandbox = process.env.PRINTLOUPE_NO_SANDBOX !== '1' }: SessionOptions = {}): Promise<Session> {
+    const choice = findBrowser(defaultSearch(path));
     const engine = await PdfEngine.create();
     try {
-      const browser = await chromium.launch({ executablePath: choice.path });
+      const browser = await chromium.launch({ executablePath: choice.path, chromiumSandbox: sandbox });
       return new Session(browser, engine, `${choice.name} (${browser.version()})`);
     } catch (error) {
-      throw new UserError(`${choice.name} at ${choice.path} did not start.\n${String(error).split('\n').slice(0, 4).join('\n')}`);
+      const hint = sandbox && /sandbox/i.test(String(error)) ? '\nContainers often cannot run the Chromium sandbox. If you trust the page, pass --no-sandbox.' : '';
+      throw new UserError(`${choice.name} at ${choice.path} did not start.\n${String(error).split('\n').slice(0, 4).join('\n')}${hint}`);
     }
   }
 
@@ -97,7 +105,7 @@ export class Session {
     return {
       tool: 'printloupe',
       version: VERSION,
-      target: target.url,
+      target: target.shown,
       browser: this.browserName,
       papers: before.renders.map(({ inspection }) => inspection),
       crossPaper: before.crossPaper,

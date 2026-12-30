@@ -23,7 +23,7 @@ export function useChromium() {
 
   const captureHtml = (html: string, setup: Partial<SetupRequest> = {}, patchCss = ''): Promise<Capture> => {
     const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Test</title></head><body>${html}</body></html>`;
-    const target = { url: `data:text/html;charset=utf-8,${encodeURIComponent(page)}`, label: 'test', file: null };
+    const target = { url: `data:text/html;charset=utf-8,${encodeURIComponent(page)}`, label: 'test', shown: 'test', file: null };
     return capture({ browser, engine, target, setup: resolveSetup({ paper: 'a4', ...setup }), patchCss });
   };
   return { captureHtml, browser: () => browser, engine: () => engine };
