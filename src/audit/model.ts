@@ -1,0 +1,64 @@
+import type { Capture } from '../browser/capture.js';
+import type { ElementFacts, Rgba } from '../browser/inpage.js';
+import type { CssRule, Finding, Fragment, RuleId, Severity } from '../core/types.js';
+
+export interface Hit {
+  /** What the finding is grouped by. Defaults to the element's own group. */
+  element: ElementFacts;
+  severity: Severity;
+  message: string;
+  evidence: string;
+  locations: Fragment[];
+  fix: CssRule[] | null;
+  advice: string;
+}
+
+export const SEVERITIES: Severity[] = ['error', 'warn', 'info'];
+
+/** Collapses hits that share a selector into one finding, keeping the most severe wording. */
+export function toFindings(rule: RuleId, hits: Hit[]): Finding[] {
+  const groups = new Map<string, Hit[]>();
+  for (const hit of hits) {
+    const group = groups.get(hit.element.group);
+    if (group) group.push(hit);
+    else groups.set(hit.element.group, [hit]);
+  }
+  return [...groups].map(([selector, members]) => {
+    const lead = members.reduce((a, b) => (SEVERITIES.indexOf(b.severity) < SEVERITIES.indexOf(a.severity) ? b : a));
+    return {
+      id: `${rule}:${selector}`,
+      rule,
+      severity: lead.severity,
+      selector,
+      message: lead.message,
+      evidence: lead.evidence,
+      count: members.length,
+      locations: members.flatMap((hit) => hit.locations),
+      fix: lead.fix,
+      advice: lead.advice,
+    };
+  });
+}
+
+export function hasAncestor(elements: ElementFacts[], index: number, test: (ancestor: number) => boolean): boolean {
+  for (let up = elements[index]!.parent; up >= 0; up = elements[up]!.parent) {
+    if (test(up)) return true;
+  }
+  return false;
+}
+
+/** Something a reader would see, in the normal flow of the document. */
+export function isContent({ elements, fragments }: Capture, index: number): boolean {
+  const element = elements[index]!;
+  return element.visible && (element.ownText || element.replaced) && element.fixedRoot < 0 && fragments[index]!.length > 0;
+}
+
+export function wholeSheet({ sheets }: Capture, page: number): Fragment {
+  return { page, ...sheets[page - 1]!.printable };
+}
+
+export const luma = ([r, g, b]: Rgba): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+export const isDark = (color: Rgba): boolean => color[3] > 0.5 && luma(color) < 70;
+export const percent = (ratio: number): string => `${Math.round(ratio * 100)}%`;
+export const points = (value: number): string => `${Math.round(value)}pt`;
+export const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;

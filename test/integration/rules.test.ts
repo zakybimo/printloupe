@@ -1,0 +1,223 @@
+import { describe, expect, test } from 'vitest';
+import { findings } from '../helpers/findings.js';
+import { useChromium } from '../helpers/chromium.js';
+
+const { captureHtml } = useChromium();
+const spacer = (px: number) => `<div style="height:${px}px"></div>`;
+const PAGE = 1049;
+const reset = '<style>body{margin:0;font:16px/20px sans-serif}h1,h2,h3,p{margin:0}</style>';
+
+describe('trailing-blank-page', () => {
+  test('100vh plus body margin leaves an empty second page', async () => {
+    const [finding, ...rest] = findings(await captureHtml('<main class="invoice" style="min-height:100vh">Total</main>'), 'trailing-blank-page');
+    expect(rest).toEqual([]);
+    expect(finding).toMatchObject({ severity: 'error', selector: '.invoice', message: 'Page 2 is blank' });
+    expect(finding!.fix).toEqual([{ selector: '.invoice', declarations: { height: 'auto', 'min-height': '0' } }]);
+    expect(finding!.locations[0]).toMatchObject({ page: 2 });
+  });
+
+  test('a repeated fixed header does not hide the blank page', async () => {
+    const html = '<header style="position:fixed;top:0;left:0;background:#222;color:#fff">Acme</header><main style="min-height:100vh">Total</main>';
+    expect(findings(await captureHtml(html), 'trailing-blank-page')).toHaveLength(1);
+  });
+
+  test('a forced break after the last section is found', async () => {
+    const [finding] = findings(await captureHtml('<section class="sheet" style="break-after:page">One</section><footer></footer>'), 'trailing-blank-page');
+    expect(finding!.fix).toEqual([{ selector: '.sheet', declarations: { 'break-after': 'auto' } }]);
+  });
+
+  test('a forced break that produces no page is not reported', async () => {
+    const result = await captureHtml('<section style="break-after:page">One</section>');
+    expect(result.sheets).toHaveLength(1);
+    expect(result.notices).toEqual([]);
+    expect(findings(result, 'trailing-blank-page')).toEqual([]);
+  });
+
+  test('one stray line is a near-empty page', async () => {
+    const [finding] = findings(await captureHtml(`${reset}${spacer(PAGE - 5)}<p>Thank you</p>`), 'trailing-blank-page');
+    expect(finding!.message).toBe('Page 2 is almost empty');
+  });
+
+  test('a last page with real content is fine', async () => {
+    const html = `${reset}${spacer(PAGE)}${'<p>A line of terms</p>'.repeat(6)}`;
+    expect(findings(await captureHtml(html), 'trailing-blank-page')).toEqual([]);
+  });
+
+  test('a blank single page document is not a trailing page', async () => {
+    expect(findings(await captureHtml(''), 'trailing-blank-page')).toEqual([]);
+  });
+});
+
+describe('horizontal-overflow', () => {
+  test('content cut off at the paper edge is an error', async () => {
+    const [finding] = findings(await captureHtml(`${reset}<div class="wide" style="width:2400px">x</div>`), 'horizontal-overflow');
+    expect(finding).toMatchObject({ severity: 'error', selector: '.wide' });
+    expect(finding!.message).toContain('cut off');
+    expect(finding!.fix).toEqual([{ selector: '.wide', declarations: { 'max-width': '100%', 'min-width': '0' } }]);
+  });
+
+  test('an element pushed entirely off the sheet is an error', async () => {
+    const [finding] = findings(await captureHtml('<div class="far" style="position:absolute;left:1800px;width:100px">x</div>'), 'horizontal-overflow');
+    expect(finding).toMatchObject({ severity: 'error', selector: '.far', message: 'Never reaches the paper' });
+  });
+
+  test('content that makes Chromium shrink the page is a warning with the measured scale', async () => {
+    const [finding, ...rest] = findings(await captureHtml(`${reset}<div class="wide" style="width:900px"><p>x</p></div>`), 'horizontal-overflow');
+    expect(rest).toEqual([]);
+    expect(finding).toMatchObject({ severity: 'warn', selector: '.wide', message: 'Too wide, so Chromium prints the whole page at 80%' });
+  });
+
+  test('a scroll container hides its overflow on paper', async () => {
+    const html = '<div class="scroller" style="overflow-x:auto"><table style="width:1400px"><tr><td>a</td><td>b</td></tr></table></div>';
+    const [finding] = findings(await captureHtml(html), 'horizontal-overflow');
+    expect(finding).toMatchObject({ severity: 'error', selector: '.scroller' });
+    expect(finding!.evidence).toMatch(/69\dpx/);
+  });
+
+  test('an unbreakable line is blamed on the text that holds it', async () => {
+    const [finding] = findings(await captureHtml(`${reset}<p class="id" style="white-space:nowrap">${'abcdef '.repeat(180)}</p>`), 'horizontal-overflow');
+    expect(finding!.selector).toBe('.id');
+    expect(finding!.fix![0]!.declarations).toMatchObject({ 'white-space': 'normal' });
+  });
+
+  test('a carousel that hides its own overflow is quiet', async () => {
+    const html = '<div style="overflow:hidden"><div style="width:3000px">x</div></div><p>fits</p>';
+    expect(findings(await captureHtml(html), 'horizontal-overflow')).toEqual([]);
+  });
+});
+
+describe('split-element', () => {
+  const rows = (style = '') =>
+    `${reset}<table class="items" style="width:100%;border-spacing:0"><thead><tr><th>Item</th></tr></thead><tbody>${`<tr style="${style}"><td>one<br>two<br>three<br>four</td></tr>`.repeat(20)}</tbody></table>`;
+
+  test('a table row cut across pages is an error', async () => {
+    const [finding, ...rest] = findings(await captureHtml(rows()), 'split-element');
+    expect(rest).toEqual([]);
+    expect(finding).toMatchObject({ severity: 'error', selector: '.items tbody tr', count: 1 });
+    expect(finding!.locations.map((l) => l.page)).toEqual([1, 2]);
+    expect(finding!.fix).toEqual([{ selector: '.items tbody tr', declarations: { 'break-inside': 'avoid' } }]);
+  });
+
+  test('rows that already avoid breaks are quiet', async () => {
+    expect(findings(await captureHtml(rows('break-inside:avoid')), 'split-element')).toEqual([]);
+  });
+
+  test('a split card is a warning and its contents are not reported again', async () => {
+    const html = `${reset}${spacer(PAGE - 60)}<div class="card" style="border:1px solid"><figure style="margin:0">a<br>b<br>c<br>d<br>e<br>f</figure></div>`;
+    const all = findings(await captureHtml(html), 'split-element');
+    expect(all.map((f) => [f.severity, f.selector])).toEqual([['warn', '.card']]);
+  });
+
+  test('a signature block is an error', async () => {
+    const html = `${reset}${spacer(PAGE - 50)}<div class="signature-block">Signed<br>by<br>us<br>and<br>you</div>`;
+    expect(findings(await captureHtml(html), 'split-element')[0]).toMatchObject({ severity: 'error', selector: '.signature-block' });
+  });
+
+  test('a panel taller than a page has to split', async () => {
+    const html = `${reset}<div class="panel" style="border:1px solid">${'<p>line</p>'.repeat(80)}</div>`;
+    expect(findings(await captureHtml(html), 'split-element')).toEqual([]);
+  });
+});
+
+describe('orphan-heading', () => {
+  test('a heading left at the foot of a page', async () => {
+    const html = `${reset}${spacer(PAGE - 30)}<h2 class="title">Payment</h2><p>Due in 30 days</p>`;
+    const [finding] = findings(await captureHtml(html), 'orphan-heading');
+    expect(finding).toMatchObject({ severity: 'warn', selector: '.title', message: 'Heading on page 1, its content on page 2' });
+    expect(finding!.fix).toEqual([{ selector: '.title', declarations: { 'break-after': 'avoid' } }]);
+  });
+
+  test('a heading that travels with its content is fine', async () => {
+    const html = `${reset}${spacer(PAGE - 60)}<h2>Payment</h2><p>Due in 30 days</p>`;
+    expect(findings(await captureHtml(html), 'orphan-heading')).toEqual([]);
+  });
+
+  test('a heading that ends the document is not an orphan', async () => {
+    expect(findings(await captureHtml('<p>x</p><h2>Fin</h2>'), 'orphan-heading')).toEqual([]);
+  });
+});
+
+describe('missing-thead-repeat', () => {
+  const body = '<tr><td>x</td></tr>'.repeat(80);
+
+  test('a long table without a thead needs markup, not CSS', async () => {
+    const [finding] = findings(await captureHtml(`<table class="log"><tr><th>When</th></tr>${body}</table>`), 'missing-thead-repeat');
+    expect(finding).toMatchObject({ severity: 'warn', selector: '.log', fix: null });
+    expect(finding!.advice).toContain('<thead>');
+    expect(finding!.locations.map((l) => l.page)).toEqual([2]);
+  });
+
+  test('a thead that lost its display is fixable', async () => {
+    const html = `<style>thead{display:table-row-group}</style><table class="log"><thead><tr><th>When</th></tr></thead><tbody>${body}</tbody></table>`;
+    const [finding] = findings(await captureHtml(html), 'missing-thead-repeat');
+    expect(finding!.fix).toEqual([{ selector: '.log thead', declarations: { display: 'table-header-group' } }]);
+  });
+
+  test('a repeating thead and a single page table are fine', async () => {
+    const html = `<table><thead><tr><th>When</th></tr></thead><tbody>${body}</tbody></table><table><tr><td>short</td></tr></table>`;
+    expect(findings(await captureHtml(html), 'missing-thead-repeat')).toEqual([]);
+  });
+});
+
+describe('background-loss', () => {
+  const badge = (style: string) => `<p><span class="badge" style="display:inline-block;padding:4px 12px;color:#fff;${style}">Paid</span></p>`;
+
+  test('a badge that vanishes without background graphics', async () => {
+    const [finding] = findings(await captureHtml(badge('background:#0a7d38')), 'background-loss');
+    expect(finding).toMatchObject({ severity: 'warn', selector: '.badge' });
+    expect(finding!.fix).toEqual([
+      { selector: '.badge', declarations: { '-webkit-print-color-adjust': 'exact', 'print-color-adjust': 'exact' } },
+    ]);
+  });
+
+  test('gradients count too', async () => {
+    expect(findings(await captureHtml(badge('background:linear-gradient(#0a7d38,#064)')), 'background-loss')).toHaveLength(1);
+  });
+
+  test('exact colours and faint tints are quiet', async () => {
+    expect(findings(await captureHtml(badge('background:#0a7d38;print-color-adjust:exact')), 'background-loss')).toEqual([]);
+    expect(findings(await captureHtml(badge('background:#f6f8fa;color:#111')), 'background-loss')).toEqual([]);
+  });
+});
+
+describe('fixed-chrome-leak', () => {
+  test('a fixed bar repeats on every page and covers content', async () => {
+    const html = `${reset}<div class="topbar" style="position:fixed;top:0;left:0;right:0;height:50px;background:#ddd">Menu</div>${'<p>line of text</p>'.repeat(80)}`;
+    const [finding, ...rest] = findings(await captureHtml(html), 'fixed-chrome-leak');
+    expect(rest).toEqual([]);
+    expect(finding).toMatchObject({ severity: 'warn', selector: '.topbar', message: 'Fixed element repeats on all 2 pages and covers content' });
+    expect(finding!.fix).toEqual([{ selector: '.topbar', declarations: { display: 'none' } }]);
+  });
+
+  test('navigation and buttons print, reported once for the outer element', async () => {
+    const all = findings(await captureHtml('<nav class="menu"><button>Open</button></nav><p>x</p><button class="buy">Buy</button>'), 'fixed-chrome-leak');
+    expect(all.map((f) => f.selector)).toEqual(['.menu', '.buy']);
+  });
+
+  test('chrome hidden for print and sticky table headers are quiet', async () => {
+    const html = '<style>@media print{nav{display:none}}</style><nav>Menu</nav><table><thead><tr><th style="position:sticky;top:0">A</th></tr></thead></table>';
+    expect(findings(await captureHtml(html), 'fixed-chrome-leak')).toEqual([]);
+  });
+});
+
+describe('dark-ink-bomb', () => {
+  test('a dark body, with only the unreadable text recoloured', async () => {
+    const html = '<style>body{background:#0b1020;color:#e6e9f2}.muted{color:#aab}.chip{background:#ffd166;color:#111}</style><p>One</p><p class="muted">Two</p><p class="chip">Three</p>';
+    const [finding] = findings(await captureHtml(html), 'dark-ink-bomb');
+    expect(finding).toMatchObject({ severity: 'warn', selector: 'body' });
+    expect(finding!.evidence).toMatch(/\d\d% of page 1/);
+    expect(finding!.fix).toEqual([
+      { selector: 'body', declarations: { background: '#fff', color: '#111' } },
+      { selector: '.muted', declarations: { color: '#111' } },
+    ]);
+  });
+
+  test('a dark banner is not an ink bomb', async () => {
+    expect(findings(await captureHtml('<header style="background:#111;color:#fff;height:120px">Acme</header>'), 'dark-ink-bomb')).toEqual([]);
+  });
+
+  test('the bomb is not also reported as a lost background', async () => {
+    const html = '<main class="dash" style="background:#0b1020;color:#fff;height:900px">x</main>';
+    expect(findings(await captureHtml(html), 'background-loss')).toEqual([]);
+  });
+});
