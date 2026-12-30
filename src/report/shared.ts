@@ -1,7 +1,16 @@
+import { stripVTControlCharacters } from 'node:util';
+import { plural } from '../audit/model.js';
 import { PAPERS } from '../core/paper.js';
 import type { CheckResult, Finding, Inspection, LostContent } from '../core/types.js';
 
-export const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
+export { plural };
+
+/** Drops control codes and text direction overrides, so a page cannot restyle or reorder a report. */
+export const printable = (text: string): string => stripVTControlCharacters(text).replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '');
+
+/** JSON that keeps such characters, written as escapes. */
+export const printableJson = (value: unknown): string =>
+  JSON.stringify(value, null, 2).replace(/[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 export const countSuffix = ({ count }: Finding): string => (count > 1 ? ` (${count} elements)` : '');
 

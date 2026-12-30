@@ -156,6 +156,9 @@ export function collectFacts(limit: number): PageFacts {
   const paths = new Set<string>();
   const isAlone = (group: string) => group.includes('>>>') || paths.has(group) || matching(group).length === 1;
 
+  /** CSS.escape, plus the characters that reorder or control the text around them. */
+  const escape = (name: string) => CSS.escape(name).replace(/[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/g, (char) => `\\${char.charCodeAt(0).toString(16)} `);
+
   const groups = new Map<Element, string>();
   const groupOf = (element: Element): string => {
     const known = groups.get(element);
@@ -168,15 +171,15 @@ export function collectFacts(limit: number): PageFacts {
     const node = safe(element);
     const { localName } = node;
     const root = node.getRootNode() as Document | ShadowRoot;
-    const tag = CSS.escape(localName);
+    const tag = escape(localName);
     if (root instanceof ShadowRoot) return `${groupOf(root.host)} >>> ${tag}`;
     if (element === body || element === documentElement) return tag;
-    const id = `#${CSS.escape(node.id)}`;
+    const id = `#${escape(node.id)}`;
     if (id !== '#' && matching(id).length === 1) return id;
     // Classes on table cells are usually about alignment, and shared by headers and body cells.
     const cell = localName === 'th' || localName === 'td';
     const name = cell ? undefined : [...node.classList].find((token) => !UTILITY.test(token));
-    if (name) return `.${CSS.escape(name)}`;
+    if (name) return `.${escape(name)}`;
     if (NAMED_TAGS.has(node.tagName)) {
       for (let scope = node.parentElement; scope && scope !== body; scope = safe(scope).parentElement) {
         if (safe(scope).id || [...safe(scope).classList].some((token) => !UTILITY.test(token))) {
@@ -206,9 +209,9 @@ export function collectFacts(limit: number): PageFacts {
         if (kin) kin.push(child);
         else twins.set(localName, [child]);
       }
-      for (const [name, kin] of twins) kin.forEach((child, i) => steps.set(child, CSS.escape(name) + (kin.length > 1 ? `:nth-of-type(${i + 1})` : '')));
+      for (const [name, kin] of twins) kin.forEach((child, i) => steps.set(child, escape(name) + (kin.length > 1 ? `:nth-of-type(${i + 1})` : '')));
     }
-    return steps.get(element) ?? CSS.escape(safe(element).localName);
+    return steps.get(element) ?? escape(safe(element).localName);
   };
 
   let total = 0;

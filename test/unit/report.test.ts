@@ -88,3 +88,10 @@ test('a selector that ends in a backtick keeps its code span closed', () => {
   const odd = finding({ selector: '.a\\`' });
   expect(markdownReport(result([odd]))).toContain('| `` .a\\` `` |');
 });
+
+test('text from the page cannot reorder or control a markdown report', () => {
+  const hostile = 'Total\u202e900\u009b2J\u001b[31m\u2066';
+  const text = markdownReport(result([finding({ message: hostile, selector: hostile })], { target: hostile }));
+  expect(text).toContain('Total900');
+  expect(text.replaceAll('\n', '')).not.toMatch(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u);
+});

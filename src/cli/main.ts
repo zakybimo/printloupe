@@ -4,7 +4,8 @@ import { UserError } from '../core/errors.js';
 import { resolveTarget } from '../core/target.js';
 import { htmlReport } from '../report/html.js';
 import { markdownReport } from '../report/markdown.js';
-import { printable, terminalReport } from '../report/terminal.js';
+import { printable, printableJson } from '../report/shared.js';
+import { terminalReport } from '../report/terminal.js';
 import { Session } from '../session.js';
 import { VERSION } from '../version.js';
 import { parseCli, type CheckCommand } from './args.js';
@@ -61,7 +62,7 @@ async function check(command: CheckCommand, io: Io): Promise<number> {
     }
     if (command.html) await save(resolve(io.cwd, command.html), await htmlReport(result, audit, session), io);
 
-    if (command.format === 'json') io.out(`${JSON.stringify(result, null, 2)}\n`);
+    if (command.format === 'json') io.out(`${printableJson(result)}\n`);
     else if (command.format === 'markdown') io.out(markdownReport(result));
     else io.out(terminalReport(result, { color: io.color }));
 

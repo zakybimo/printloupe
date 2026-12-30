@@ -1,11 +1,8 @@
-import { stripVTControlCharacters, styleText } from 'node:util';
+import { styleText } from 'node:util';
 import type { CheckResult, Finding } from '../core/types.js';
-import { countSuffix, describePatch, describeSetup, everyFinding, plural } from './shared.js';
+import { countSuffix, describePatch, describeSetup, everyFinding, plural, printable } from './shared.js';
 
 const COLORS = { error: 'red', warn: 'yellow', info: 'cyan', note: 'dim' } as const;
-
-/** Drops control codes and text direction overrides, so a page cannot restyle or rewrite the terminal. */
-export const printable = (text: string): string => stripVTControlCharacters(text).replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '');
 
 export function terminalReport(result: CheckResult, { color }: { color: boolean }): string {
   const paint = (format: Parameters<typeof styleText>[0], text: string) => (color ? styleText(format, printable(text), { validateStream: false }) : printable(text));

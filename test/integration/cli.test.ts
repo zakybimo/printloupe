@@ -12,7 +12,7 @@ let folder: string;
 beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), 'printloupe cli '));
   await writeFile(join(folder, 'clean.html'), '<!doctype html><title>t</title><p>Fine</p>');
-  await writeFile(join(folder, 'warn.html'), '<!doctype html><title>t</title><nav>Menu</nav><p>x</p>');
+  await writeFile(join(folder, 'warn.html'), '<!doctype html><meta charset="utf-8"><title>t</title><nav>Menu</nav><p>x</p>');
   await writeFile(join(folder, 'error.html'), '<!doctype html><title><b>&</title><main id="a&b" style="min-height:100vh;border:1px solid">&lt;script&gt;</main>');
 });
 
@@ -55,6 +55,15 @@ test.concurrent('exit 0 for a clean page', async () => {
 test.concurrent('warnings pass by default and fail with --fail-on warn', async () => {
   expect((await cli('check', 'warn.html')).code).toBe(0);
   expect((await cli('check', 'warn.html', '--fail-on', 'warn')).code).toBe(1);
+});
+
+test.concurrent('--json escapes characters that could reorder or control the terminal', async () => {
+  const css = '.art{position:absolute;inset:0;height:1000px;background:#111}.over{position:relative;color:#fff}';
+  const text = 'Total \u202e009\u009b2J';
+  await writeFile(join(folder, 'bidi.html'), `<!doctype html><meta charset="utf-8"><title>t</title><style>${css}</style><div class="art"></div><p class="over">${text}</p>`);
+  const { out } = await cli('check', 'bidi.html', '--json');
+  expect(out).not.toMatch(/[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/);
+  expect((JSON.parse(out) as CheckResult).patch!.unreadable).toMatchObject([{ selector: '.over', text }]);
 });
 
 test.concurrent('--json prints one parseable document', async () => {

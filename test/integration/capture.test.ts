@@ -150,6 +150,11 @@ test('an element from an unknown XML namespace is skipped, not fatal', async () 
   expect(elementIn(result, '#after').fragments).toHaveLength(1);
 });
 
+test('characters that could reorder or control text are escaped in selectors', async () => {
+  const result = await captureHtml('<p>x</p><script>document.querySelector("p").className = "a\\u202eb\\u009bc"</script>', {}, '.a\\202e b\\9b c { color: rgb(1 2 3) }');
+  expect(result.elements[2]).toMatchObject({ group: '.a\\202e b\\9b c', color: [1, 2, 3, 1] });
+});
+
 test('tells utility classes from names that merely start like one', async () => {
   const names = ['items', 'top-bar', 'text-block', 'left-panel', 'table-totals'];
   const utilities = ['items-center', 'top-0', 'text-gray-500', 'mt-4', 'grid-cols-2', 'max-w-3xl', 'bg-white', 'flex-col', 'hover:underline'];

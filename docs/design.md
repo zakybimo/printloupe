@@ -68,7 +68,7 @@ A fix that hides an element or undoes its layout uses a shared selector only whe
 - **Exit codes:** 0 pass, 1 findings at or above `--fail-on` (default `error`), 2 usage or runtime failure.
 - **Server:** binds to `127.0.0.1`, rejects foreign `Host` headers and requests from other sites, and never accepts a target from a request. A link from another site may still open the workbench page.
 - **Sandbox:** Chromium keeps its sandbox, which Playwright turns off by default. `--no-sandbox` or `PRINTLOUPE_NO_SANDBOX=1` gives it up for containers.
-- **Reports get shared:** they name the target without credentials and without local folders, and terminal output drops control codes that came from the page.
+- **Reports get shared:** they name the target without credentials and without local folders, and terminal and Markdown output drop control codes and text direction overrides that came from the page. JSON and selectors keep them as escapes.
 - **Deadline:** one capture may take 120 seconds. After that the run ends with an error, so a script that never stops cannot hang CI.
 - **Watch:** watches the local files Chromium actually requested, not a glob. Files in folders that do not exist are skipped.
 - **Render cache:** the server keeps the last 24 renders. When a sheet on screen is no longer among them, or printloupe was restarted, the workbench renders the page again.
