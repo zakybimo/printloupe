@@ -54,7 +54,7 @@ function sheetFigure(inspection: Inspection, page: number, png: Buffer): string 
       .filter((location) => location.page === page)
       .map(
         ({ x, y, width, height }) =>
-          `<span class="mark ${finding.severity}" style="left:${share(x, widthPt)};top:${share(y, heightPt)};width:${share(width, widthPt)};height:${share(height, heightPt)}"><b>${index + 1}</b></span>`,
+          `<span class="mark ${finding.severity}" style="left:${share(x, widthPt)};top:${share(y, heightPt)};width:${share(Math.min(width, widthPt - x), widthPt)};height:${share(Math.min(height, heightPt - y), heightPt)}"><b>${index + 1}</b></span>`,
       ),
   );
   return `<figure><div class="sheet"><img width="${Math.round(widthPt)}" height="${Math.round(heightPt)}" alt="Page ${page} as printed" src="data:image/png;base64,${png.toString('base64')}">${marks.join('')}</div><figcaption>Page ${page} of ${inspection.sheets.length}</figcaption></figure>`;

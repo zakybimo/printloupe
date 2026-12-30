@@ -66,7 +66,9 @@ export class Session {
         return { capture: result, inspection: { setup, sheets, scale, notices, findings: audit(result) } };
       }),
     );
-    return { renders, crossPaper: paperSizeParity(renders.map((render) => render.capture)) };
+    const crossPaper = paperSizeParity(renders.map((render) => render.capture));
+    for (const { capture: result } of renders) result.releasePixels();
+    return { renders, crossPaper };
   }
 
   /** Audits the page, then renders it again with the generated patch to see what the patch really fixes. */

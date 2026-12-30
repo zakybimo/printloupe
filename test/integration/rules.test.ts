@@ -176,7 +176,7 @@ describe('background-loss', () => {
 
   test('header cells are grouped by tag, whatever their alignment class', async () => {
     const html = '<style>.t th{background:#0c5c54;color:#fff}</style><table class="t"><thead><tr><th>Item name</th><th class="num">Amount due</th></tr></thead><tbody><tr><td>a</td><td class="num">1</td></tr></tbody></table>';
-    expect(findings(await captureHtml(html), 'background-loss').map((f) => [f.selector, f.count])).toEqual([['.t th', 2]]);
+    expect(findings(await captureHtml(html), 'background-loss').map((f) => [f.selector, f.count, f.locations.length])).toEqual([['.t th', 2, 1]]);
   });
 
   test('a navigation bar is not also reported here', async () => {

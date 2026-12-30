@@ -1,0 +1,278 @@
+import { mkdtemp, rename, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test as base, type Page } from '@playwright/test';
+import { startCli } from './cli-process.js';
+
+const test = base.extend<{ problems: string[] }, { demo: string }>({
+  demo: [
+    async ({}, use) => {
+      const demo = await startCli(['demo', '--no-open']);
+      await use(demo.url);
+      await demo.stop();
+    },
+    { scope: 'worker' },
+  ],
+  problems: async ({ page }, use) => {
+    const problems: string[] = [];
+    page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+    page.on('pageerror', (error) => problems.push(error.message));
+    await use(problems);
+  },
+});
+
+const sheets = (page: Page) => page.getByRole('img', { name: /^Page \d/ });
+const finding = (page: Page, text: string | RegExp) => page.getByRole('region', { name: 'Findings' }).getByRole('button', { name: text });
+const ready = (page: Page) => expect(page.getByRole('main')).toHaveAttribute('aria-busy', 'false');
+const open = async (page: Page, url: string, sample?: string) => {
+  await page.goto(url);
+  if (sample) await page.getByRole('radio', { name: sample }).check({ force: true });
+  await ready(page);
+};
+/** Reads one pixel of a rendered sheet, at a position given as a share of its size. */
+const pixel = (page: Page, x: number, y: number) =>
+  sheets(page).first().evaluate(async (node, at) => {
+    const image = node as HTMLImageElement;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return [...context.getImageData(canvas.width * at.x, canvas.height * at.y, 1, 1).data].slice(0, 3);
+  }, { x, y });
+
+test('shows the real sheets of the invoice with its findings', async ({ page, demo, problems }) => {
+  await open(page, demo);
+  await expect(sheets(page)).toHaveCount(3);
+  const oversampling = () => sheets(page).first().evaluate((image: HTMLImageElement) => image.naturalWidth / (image.offsetWidth * devicePixelRatio));
+  await expect.poll(oversampling).toBeGreaterThanOrEqual(1);
+  await expect(finding(page, 'Page 3 is blank')).toBeVisible();
+  await expect(finding(page, 'Table row is cut between pages 1 and 2')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('paper, orientation and margins each change the sheet', async ({ page, demo }) => {
+  await open(page, demo);
+  const ratio = () => sheets(page).first().evaluate((image: HTMLImageElement) => image.naturalWidth / image.naturalHeight);
+  for (const [name, expected] of [['US Letter', 8.5 / 11], ['US Legal', 8.5 / 14], ['Thermal 80mm', 80 / 200], ['A4', 210 / 297]] as const) {
+    await page.getByRole('radio', { name, exact: true }).check({ force: true });
+    await ready(page);
+    await expect.poll(ratio).toBeCloseTo(expected, 2);
+  }
+  await page.getByRole('radio', { name: 'Landscape' }).check({ force: true });
+  await ready(page);
+  await expect.poll(ratio).toBeCloseTo(297 / 210, 2);
+  await page.getByRole('radio', { name: 'Portrait' }).check({ force: true });
+  await page.getByLabel('Margins').selectOption('wide');
+  await ready(page);
+  const guide = page.locator('.printable').first();
+  await expect.poll(() => guide.evaluate((node: HTMLElement) => node.offsetLeft / node.parentElement!.offsetWidth)).toBeCloseTo(25 / 210, 2);
+});
+
+test('a thermal roll cannot be turned sideways', async ({ page, demo }) => {
+  await open(page, demo);
+  await page.getByRole('radio', { name: 'Thermal 80mm' }).check({ force: true });
+  await expect(page.getByRole('radio', { name: 'Landscape' })).toBeDisabled();
+});
+
+test('turning background graphics off removes the badge colour', async ({ page, demo }) => {
+  await open(page, demo);
+  const badge = { x: 0.055, y: 0.088 };
+  await expect.poll(() => pixel(page, badge.x, badge.y)).toEqual([179, 38, 30]);
+  await page.getByRole('checkbox', { name: 'Background graphics', exact: true }).uncheck();
+  await expect.poll(() => pixel(page, badge.x, badge.y)).toEqual([255, 255, 255]);
+});
+
+test('compare puts A4 next to Letter and shows where they part', async ({ page, demo }) => {
+  await open(page, demo, 'Resume');
+  await expect(page.getByText('No print problems found')).toBeVisible();
+  await page.getByRole('radio', { name: 'A4 and Letter' }).check({ force: true });
+  await ready(page);
+  await expect(page.getByRole('heading', { name: 'A4, 1 page' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'US Letter, 2 pages' })).toBeVisible();
+  await expect(page.getByText('A4 has no page 2')).toBeVisible();
+  await expect(finding(page, '1 page on A4 but 2 on US Letter')).toBeVisible();
+
+  // Both findings mark the whole second page, and both numbers have to stay readable.
+  const numbers = page.locator('.mark b');
+  await expect(numbers).toHaveCount(2);
+  const [one, two] = await Promise.all([numbers.first().boundingBox(), numbers.last().boundingBox()]);
+  expect(Math.abs(one!.x - two!.x)).toBeGreaterThanOrEqual(one!.width);
+});
+
+test('findings and markers select each other', async ({ page, demo }) => {
+  await open(page, demo);
+  const row = finding(page, 'Table row is cut');
+  await row.click();
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText('of its 56pt height is on page 1')).toBeVisible();
+  const marks = page.getByRole('button', { name: /^Marker 2: Table row is cut/ });
+  await expect(marks).toHaveCount(2);
+  await expect(marks.first()).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('button', { name: /^Marker 3: Background disappears.*\.status/ }).click();
+  await expect(finding(page, /Background disappears.*\.status/)).toHaveAttribute('aria-expanded', 'true');
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
+
+  await page.getByRole('checkbox', { name: 'Markers' }).uncheck();
+  await expect(marks).toHaveCount(0);
+});
+
+test('j and k walk through the findings', async ({ page, demo }) => {
+  await open(page, demo);
+  await page.keyboard.press('j');
+  await expect(finding(page, 'Page 3 is blank')).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('j');
+  await expect(finding(page, 'Table row is cut')).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('k');
+  await expect(finding(page, 'Page 3 is blank')).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('the patch previews, copies and can be narrowed down', async ({ page, demo }) => {
+  await open(page, demo);
+  const patch = page.getByRole('region', { name: 'Print patch' });
+  await patch.getByRole('checkbox', { name: 'Preview with patch' }).check();
+  await ready(page);
+  await expect(sheets(page)).toHaveCount(2);
+  await expect(patch.getByText('A4: 3 pages before, 2 after')).toBeVisible();
+  await expect(finding(page, 'Page 3 is blank')).toContainText('Cleared');
+
+  await patch.getByRole('button', { name: 'Copy CSS' }).click();
+  await expect(patch.getByRole('button', { name: 'Copied' })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toMatch(/^@media print \{/);
+  expect(copied).toContain('break-inside: avoid');
+
+  await patch.getByRole('checkbox', { name: /Page 3 is blank/ }).uncheck();
+  await ready(page);
+  await expect(sheets(page)).toHaveCount(3);
+  await expect(patch.locator('pre')).not.toContainText('break-after');
+
+  await patch.getByRole('checkbox', { name: 'Preview with patch' }).uncheck();
+  await ready(page);
+  await expect(finding(page, 'Table row is cut')).not.toContainText('Cleared');
+});
+
+test('the loupe magnifies under the pointer and from the keyboard', async ({ page, demo }) => {
+  await open(page, demo);
+  await page.keyboard.press('l');
+  await expect(page.getByRole('button', { name: 'Loupe' })).toHaveAttribute('aria-pressed', 'true');
+  await sheets(page).first().hover({ position: { x: 60, y: 60 }, force: true });
+  const lens = page.getByTestId('lens');
+  await expect(lens).toBeVisible();
+  const readout = page.getByTestId('lens-readout');
+  const before = await readout.textContent();
+  expect(before).toMatch(/^\d+(\.\d)? mm from left, \d+(\.\d)? mm from top$/);
+  await page.getByRole('group', { name: 'Loupe over page 1' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(readout).not.toHaveText(before!);
+  await page.keyboard.press('Escape');
+  await expect(lens).toHaveCount(0);
+});
+
+test('zoom changes the size of the sheets', async ({ page, demo }) => {
+  await open(page, demo);
+  const width = async () => (await sheets(page).first().boundingBox())!.width;
+  const before = await width();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  expect(await width()).toBeGreaterThan(before);
+  await page.getByRole('button', { name: 'Zoom out' }).click();
+  await page.getByRole('button', { name: 'Fit' }).click();
+  expect(await width()).toBeCloseTo(before, 0);
+});
+
+test('two sheets fit side by side without scrolling sideways', async ({ page, demo }) => {
+  await open(page, demo, 'Resume');
+  await page.getByRole('radio', { name: 'A4 and Letter' }).check({ force: true });
+  await ready(page);
+  const stage = page.getByRole('main');
+  expect(await stage.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+  await expect(page.getByRole('img', { name: 'Page 1 as printed on US Letter' })).toBeInViewport({ ratio: 0.9 });
+});
+
+test('a sheet says that it is loading instead of looking blank', async ({ page, demo }) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route('**/1.png?**', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, demo);
+  await expect(page.getByText('Drawing page 1')).toBeVisible();
+  release();
+  await expect(page.getByText('Drawing page 1')).toHaveCount(0);
+});
+
+test('the PDF downloads', async ({ page, demo }) => {
+  await open(page, demo);
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download PDF' }).click();
+  expect((await download).suggestedFilename()).toBe('invoice-a4.pdf');
+});
+
+test('choices survive a reload', async ({ page, demo }) => {
+  await open(page, demo, 'Resume');
+  await page.getByRole('radio', { name: 'US Letter' }).check({ force: true });
+  await ready(page);
+  await page.reload();
+  await ready(page);
+  await expect(page.getByRole('radio', { name: 'Resume' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'US Letter' })).toBeChecked();
+});
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`has no accessibility violations in the ${theme} theme`, async ({ page, demo, problems }) => {
+    await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light' });
+    await open(page, demo);
+    await page.getByRole('button', { name: `Use ${theme} theme` }).click();
+    await finding(page, 'Table row is cut').click();
+    await expect(page.getByRole('region', { name: 'Print patch' }).locator('pre')).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    expect(problems).toEqual([]);
+  });
+}
+
+test('fits a phone, with targets large enough to tap', async ({ browser, demo }) => {
+  const context = await browser.newContext({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await open(page, demo);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  const small = await page.locator('button:visible:not(.mark), a:visible, select:visible, label:visible').evaluateAll((nodes) =>
+    nodes.filter((node) => node.getBoundingClientRect().height < 44).map((node) => node.outerHTML.slice(0, 90)),
+  );
+  expect(small).toEqual([]);
+  await context.close();
+});
+
+test.describe('a local file', () => {
+  const page1 = '<!doctype html><html lang="en"><title>t</title><p>One</p>';
+
+  test('is rendered again when it changes', async ({ page }) => {
+    const folder = await mkdtemp(join(tmpdir(), 'printloupe-watch-'));
+    const file = join(folder, 'live.html');
+    await writeFile(file, page1);
+    const cli = await startCli(['inspect', file, '--watch']);
+    await open(page, cli.url);
+    await expect(sheets(page)).toHaveCount(1);
+    await writeFile(file, `${page1}<p style="break-before:page">Two</p>`.repeat(1) + '<p>x</p>'.repeat(20));
+    await expect(sheets(page)).toHaveCount(2);
+    await cli.stop();
+    await expect(page.getByRole('alert')).toContainText('printloupe has stopped');
+  });
+
+  test('that cannot be loaded shows the reason and recovers', async ({ page }) => {
+    const folder = await mkdtemp(join(tmpdir(), 'printloupe-error-'));
+    const file = join(folder, 'page.html');
+    await writeFile(file, page1);
+    const cli = await startCli(['inspect', file]);
+    await rename(file, `${file}.bak`);
+    await page.goto(cli.url);
+    await expect(page.getByRole('alert')).toContainText('ERR_FILE_NOT_FOUND');
+    await rename(`${file}.bak`, file);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(sheets(page)).toHaveCount(1);
+    await cli.stop();
+  });
+});

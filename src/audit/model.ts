@@ -33,11 +33,23 @@ export function toFindings(rule: RuleId, hits: Hit[]): Finding[] {
       message: lead.message,
       evidence: lead.evidence,
       count: members.length,
-      locations: members.flatMap((hit) => hit.locations),
+      locations: joinNeighbours(members.flatMap((hit) => hit.locations)),
       fix: lead.fix,
       advice: lead.advice,
     };
   });
+}
+
+/** Cells of one table row are separate elements, but a reader sees one strip. */
+function joinNeighbours(locations: Fragment[]): Fragment[] {
+  const joined: Fragment[] = [];
+  for (const next of locations) {
+    const last = joined.at(-1);
+    const sameStrip = last?.page === next.page && Math.abs(last.y - next.y) < 1 && Math.abs(last.height - next.height) < 1;
+    if (sameStrip && Math.abs(last.x + last.width - next.x) < 3) last.width = next.x + next.width - last.x;
+    else joined.push({ ...next });
+  }
+  return joined;
 }
 
 export function hasAncestor(elements: ElementFacts[], index: number, test: (ancestor: number) => boolean): boolean {

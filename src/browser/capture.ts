@@ -27,6 +27,8 @@ export interface Capture {
   fragments: Fragment[][];
   /** Low resolution pixels, one per point. */
   raster(page: number, backgrounds: 'on' | 'off'): Raster;
+  /** Frees the pixels once the rules have run. */
+  releasePixels(): void;
   notices: string[];
   /** Local files the page loaded, for watching. */
   files: string[];
@@ -89,7 +91,7 @@ export async function capture({ browser, engine, target, setup, patchCss }: Capt
       shrunk,
       elements,
       fragments: toFragments(probe, elements.length),
-      raster: rasterCache(engine, { on, off }),
+      ...rasterCache(engine, { on, off }),
       notices,
       files: [...files],
     };
@@ -166,16 +168,17 @@ function toFragments(pages: ReturnType<PdfEngine['fills']>, count: number): Frag
   return fragments;
 }
 
-function rasterCache(engine: PdfEngine, pdf: Capture['pdf']): Capture['raster'] {
+function rasterCache(engine: PdfEngine, pdf: Capture['pdf']): Pick<Capture, 'raster' | 'releasePixels'> {
   const cache = new Map<string, Raster>();
-  return (page, backgrounds) => {
+  const raster: Capture['raster'] = (page, backgrounds) => {
     const key = `${backgrounds}${page}`;
-    let raster = cache.get(key);
-    if (!raster) {
-      raster = engine.rasterize(pdf[backgrounds], page, 1);
+    let pixels = cache.get(key);
+    if (!pixels) {
+      pixels = engine.rasterize(pdf[backgrounds], page, 1);
       if (cache.size >= 16) cache.delete(cache.keys().next().value!);
-      cache.set(key, raster);
+      cache.set(key, pixels);
     }
-    return raster;
+    return pixels;
   };
+  return { raster, releasePixels: () => cache.clear() };
 }

@@ -29,6 +29,7 @@ export class Views {
   constructor(
     private readonly session: Session,
     private readonly onFiles: (files: string[]) => void,
+    private readonly kept = KEPT_RENDERS,
   ) {}
 
   /** Forgets cached results. Images of older renders stay available to pages that still show them. */
@@ -58,10 +59,10 @@ export class Views {
     if (solution && enabled.length === every.length) return { ...solution.view, css: solution.css, fixes, enabled };
 
     const css = buildPatch(fixes, enabled);
-    const chosen = await this.once(['patch', document.slug, request, css], async () =>
-      this.store(document, await this.session.audit(document.target, request, css)),
-    );
-    return { ...chosen, css, fixes, enabled };
+    const chosen = await this.once(['patch', document.slug, request, css], async () => ({
+      view: this.store(document, await this.session.audit(document.target, request, css)),
+    }));
+    return { ...chosen.view, css, fixes, enabled };
   }
 
   private base(document: WorkbenchDocument, request: AuditRequest): Promise<{ audit: Audit; view: View }> {
@@ -72,21 +73,33 @@ export class Views {
     });
   }
 
-  private once<T>(key: unknown[], work: () => Promise<T>): Promise<T> {
+  /** Reuses an earlier result, as long as the sheets it refers to are still stored. */
+  private async once<T extends { view: View } | null>(key: unknown[], work: () => Promise<T>): Promise<T> {
     const { pending } = this;
     const name = JSON.stringify(key);
-    const known = pending.get(name);
-    if (known) return known as Promise<T>;
+    const known = pending.get(name) as Promise<T> | undefined;
+    if (known) {
+      const value = await known;
+      if (value === null || this.touch(value.view.id)) return value;
+    }
     const result = work();
     pending.set(name, result);
     result.catch(() => pending.delete(name));
     return result;
   }
 
+  private touch(id: string): boolean {
+    const stored = this.renders.get(id);
+    if (!stored) return false;
+    this.renders.delete(id);
+    this.renders.set(id, stored);
+    return true;
+  }
+
   private store(document: WorkbenchDocument, audit: Audit): View {
     const id = `${this.prefix}-${++this.counter}`;
     this.renders.set(id, { document, audit });
-    if (this.renders.size > KEPT_RENDERS) this.renders.delete(this.renders.keys().next().value!);
+    if (this.renders.size > this.kept) this.renders.delete(this.renders.keys().next().value!);
     return { id, papers: audit.renders.map(({ inspection }) => inspection), crossPaper: audit.crossPaper };
   }
 }

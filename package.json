@@ -9,6 +9,7 @@
     "playwright-core": "^1.66.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@fontsource-variable/libre-franklin": "^6.0.1",
     "@playwright/test": "^1.66.1",
     "@preact/preset-vite": "^2.10.6",
