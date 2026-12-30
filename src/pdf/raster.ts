@@ -37,9 +37,16 @@ export function contentExtent(raster: Raster, ignore: Box[] = []): { top: number
 export function darkRatio({ width, height, data }: Raster): number {
   let dark = 0;
   for (let i = 0; i < data.length; i += 4) {
-    if (0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]! < DARK_LUMA) dark++;
+    if (luma(data, i) < DARK_LUMA) dark++;
   }
   return dark / (width * height);
+}
+
+/** Mean darkness of a page in whole percent: 0 is blank paper, 100 is solid black. */
+export function inkPercent({ width, height, data }: Raster): number {
+  let darkness = 0;
+  for (let i = 0; i < data.length; i += 4) darkness += 255 - luma(data, i);
+  return Math.round((darkness / (width * height * 255)) * 100);
 }
 
 /** Share of pixels inside the box that visibly differ between two renders of the same page. */
@@ -79,6 +86,11 @@ function commonestAround({ width, height, data }: Raster, box: Box, holes: Box[]
     }
   }
   return colors.commonest();
+}
+
+/** Rec. 709 luma, from 0 to 255. */
+function luma(data: Uint8Array, i: number): number {
+  return 0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!;
 }
 
 function distance(data: Uint8Array, i: number, r: number, g: number, b: number): number {

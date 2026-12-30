@@ -27,6 +27,12 @@ test('reports real sheets and the printable box', async () => {
   expect(result.notices).toEqual([]);
 });
 
+test('measures the ink on each sheet, with and without background graphics', async () => {
+  const half = `<style>@page{margin:0}body{margin:0}</style><div style="height:148.5mm;background:#000"></div><p style="break-before:page">x</p>`;
+  const { sheets } = await captureHtml(half);
+  expect(sheets.map(({ inkPercent, inkPercentNoBg }) => [inkPercent, inkPercentNoBg])).toEqual([[50, 0], [0, 0]]);
+});
+
 test('locates both halves of a block that crosses a page break', async () => {
   const result = await captureHtml('<div style="height:900px"></div><div id="split" style="background:#eee;height:300px">text</div>');
   const { fragments, rect } = elementIn(result, '#split');

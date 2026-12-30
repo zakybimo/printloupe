@@ -69,6 +69,10 @@ export interface SheetInfo {
   heightPt: number;
   /** Area inside the margins, as Chromium applied them. */
   printable: Box;
+  /** Mean darkness of the printed sheet from 0 (white) to 100 (black), with background graphics on. */
+  inkPercent: number;
+  /** The same with background graphics off. */
+  inkPercentNoBg: number;
 }
 
 export interface Inspection {

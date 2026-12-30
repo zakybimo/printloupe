@@ -1,6 +1,6 @@
 import { styleText } from 'node:util';
 import type { CheckResult, Finding } from '../core/types.js';
-import { countSuffix, describePatch, describeSetup, everyFinding, plural, printable } from './shared.js';
+import { countSuffix, describeInk, describePatch, describeSetup, everyFinding, plural, printable } from './shared.js';
 
 const COLORS = { error: 'red', warn: 'yellow', info: 'cyan', note: 'dim' } as const;
 
@@ -15,7 +15,7 @@ export function terminalReport(result: CheckResult, { color }: { color: boolean 
 
   const lines = [paint('bold', result.target), paint('dim', result.browser), ''];
   for (const inspection of result.papers) {
-    lines.push(describeSetup(inspection));
+    lines.push(describeSetup(inspection), `  ${paint('dim', describeInk(inspection))}`);
     for (const notice of inspection.notices) lines.push(`  ${label('note')}  ${printable(notice)}`);
     lines.push(...inspection.findings.flatMap(describe), '');
   }

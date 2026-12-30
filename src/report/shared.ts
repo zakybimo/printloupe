@@ -1,5 +1,6 @@
 import { stripVTControlCharacters } from 'node:util';
 import { plural } from '../audit/model.js';
+import { averageInk, inkOf } from '../core/ink.js';
 import { PAPERS } from '../core/paper.js';
 import type { CheckResult, Finding, Inspection, LostContent } from '../core/types.js';
 
@@ -19,6 +20,17 @@ export const countSuffix = ({ count }: Finding): string => (count > 1 ? ` (${cou
 
 export function describeSetup({ setup, sheets }: Inspection): string {
   return `${PAPERS[setup.paper].label} ${setup.orientation}, ${setup.margins} margins: ${plural(sheets.length, 'page')}`;
+}
+
+/** Longer documents get an average, because nobody reads a list of a hundred numbers. */
+const LISTED_SHEETS = 8;
+
+export function describeInk({ sheets }: Inspection): string {
+  const heaviest = sheets.reduce((a, b) => (b.inkPercent > a.inkPercent ? b : a));
+  const each = (backgrounds: boolean) => sheets.map((sheet) => `${inkOf(sheet, backgrounds)}%`).join(', ');
+  const average = (backgrounds: boolean) => `${averageInk(sheets, backgrounds)}% on average`;
+  const [on, off] = sheets.length > LISTED_SHEETS ? [`${average(true)}, at most ${heaviest.inkPercent}% (page ${heaviest.page})`, average(false)] : [each(true), each(false)];
+  return `Ink per page: ${on}. Without background graphics: ${off}.`;
 }
 
 export function everyFinding(result: CheckResult): Finding[] {

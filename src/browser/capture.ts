@@ -3,7 +3,7 @@ import { UserError } from '../core/errors.js';
 import type { Target } from '../core/target.js';
 import type { Box, Fragment, PageSetup, SheetInfo } from '../core/types.js';
 import type { PdfEngine } from '../pdf/pdfium.js';
-import type { Raster } from '../pdf/raster.js';
+import { inkPercent, type Raster } from '../pdf/raster.js';
 import type { Capture } from './captured.js';
 import { addSentinels, applyCss, collectFacts, paintProbe, PROBE_CSS, removeSentinels, settleAnimations, STILL_CSS } from './inpage.js';
 
@@ -16,6 +16,9 @@ export interface CaptureRequest {
   /** Milliseconds for the whole capture. */
   deadline?: number;
 }
+
+/** A sheet before its ink is measured. */
+type Outline = Omit<SheetInfo, 'inkPercent' | 'inkPercentNoBg'>;
 
 const VIEWPORT = { width: 1280, height: 900 };
 const LOAD_TIMEOUT = 30_000;
@@ -61,9 +64,9 @@ async function measure(context: BrowserContext, { engine, target, setup, patchCs
   const print = (printBackground: boolean) => printPdf(page, setup, printBackground);
   const on = await print(true);
   const off = await print(false);
-  const { sheets, scale } = await measureSheets(page, engine, print, on);
+  const { outlines, scale } = await measureSheets(page, engine, print, on);
 
-  const [first] = sheets;
+  const [first] = outlines;
   // A page of another size is scaled or centred on the sheet, which moves the margins as well.
   const movedMargins = marginsDiffer(first!, setup);
   const ownSize = movedMargins && (await setsPageSize(page, engine, first!));
@@ -79,7 +82,7 @@ async function measure(context: BrowserContext, { engine, target, setup, patchCs
 
   const shrunk = scale < 0.995 && overflow > 1;
   const notices: string[] = [];
-  if (probe.length !== sheets.length) {
+  if (probe.length !== outlines.length) {
     notices.push('A script on the page changed its layout while it was being measured, so finding positions are approximate.');
   }
   if (Math.abs(first!.widthPt - setup.widthMm * MM_TO_PT) > 3) {
@@ -94,28 +97,33 @@ async function measure(context: BrowserContext, { engine, target, setup, patchCs
     notices.push(`The page has ${total} elements. Only the first ${ELEMENT_LIMIT} were audited.`);
   }
 
+  const pixels = rasterCache(engine, { on, off });
   return {
     setup,
     pdf: { on, off },
-    sheets,
+    sheets: outlines.map((outline) => ({
+      ...outline,
+      inkPercent: inkPercent(pixels.raster(outline.page, 'on')),
+      inkPercentNoBg: inkPercent(pixels.raster(outline.page, 'off')),
+    })),
     scale: shrunk ? scale : 1,
     shrunk,
     elements,
     shared: new Map(shared),
     fragments: toFragments(probe, elements.length),
-    ...rasterCache(engine, { on, off }),
+    ...pixels,
     notices,
     files: [...files],
   };
 }
 
-async function setsPageSize(page: Page, engine: PdfEngine, { widthPt, heightPt }: SheetInfo): Promise<boolean> {
+async function setsPageSize(page: Page, engine: PdfEngine, { widthPt, heightPt }: Outline): Promise<boolean> {
   const pdf = await page.pdf({ width: `${widthPt / 72}in`, height: `${heightPt / 72}in`, preferCSSPageSize: true });
   const { width, height } = engine.pageSizes(pdf)[0]!;
   return Math.abs(width - widthPt) > 3 || Math.abs(height - heightPt) > 3;
 }
 
-function marginsDiffer({ printable, widthPt, heightPt }: SheetInfo, { marginMm }: PageSetup): boolean {
+function marginsDiffer({ printable, widthPt, heightPt }: Outline, { marginMm }: PageSetup): boolean {
   const { x, y, width, height } = printable;
   return [x, y, widthPt - x - width, heightPt - y - height].some((margin) => Math.abs(margin - marginMm * MM_TO_PT) > 3);
 }
@@ -155,14 +163,14 @@ async function measureSheets(page: Page, engine: PdfEngine, print: (backgrounds:
   await page.evaluate(removeSentinels);
 
   const fills = engine.fills(pdf);
-  const sheets = engine.pageSizes(original).map(({ width, height }, index): SheetInfo => {
+  const outlines = engine.pageSizes(original).map(({ width, height }, index): Outline => {
     const box = (fills[index] ?? fills[0])?.find(({ color }) => color === BOX_COLOR);
     const printable: Box = box ? { x: box.x, y: box.y, width: box.width, height: box.height } : { x: 0, y: 0, width, height };
     return { page: index + 1, widthPt: width, heightPt: height, printable };
   });
   const ruler = fills[0]?.find(({ color }) => color === RULER_COLOR);
   const scale = ruler ? ruler.width / (100 * PX_TO_PT) : 1;
-  return { sheets, scale: scale > 0.995 ? 1 : scale };
+  return { outlines, scale: scale > 0.995 ? 1 : scale };
 }
 
 /** Joins the rectangles of one element on one page, for example the cells of a table row. */

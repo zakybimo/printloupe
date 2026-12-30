@@ -47,7 +47,7 @@ async function paperSection({ inspection, capture }: Render, session: Session): 
 }
 
 function sheetFigure(inspection: Inspection, page: number, png: Buffer): string {
-  const { widthPt, heightPt } = inspection.sheets[page - 1]!;
+  const { widthPt, heightPt, inkPercent, inkPercentNoBg } = inspection.sheets[page - 1]!;
   const share = (value: number, total: number) => `${((value / total) * 100).toFixed(2)}%`;
   const marks = inspection.findings.flatMap((finding, index) =>
     finding.locations
@@ -57,7 +57,7 @@ function sheetFigure(inspection: Inspection, page: number, png: Buffer): string 
           `<span class="mark ${finding.severity}" style="left:${share(x, widthPt)};top:${share(y, heightPt)};width:${share(Math.min(width, widthPt - x), widthPt)};height:${share(Math.min(height, heightPt - y), heightPt)}"><b>${index + 1}</b></span>`,
       ),
   );
-  return `<figure><div class="sheet"><img width="${Math.round(widthPt)}" height="${Math.round(heightPt)}" alt="Page ${page} as printed" src="data:image/png;base64,${png.toString('base64')}">${marks.join('')}</div><figcaption>Page ${page} of ${inspection.sheets.length}</figcaption></figure>`;
+  return `<figure><div class="sheet"><img width="${Math.round(widthPt)}" height="${Math.round(heightPt)}" alt="Page ${page} as printed" src="data:image/png;base64,${png.toString('base64')}">${marks.join('')}</div><figcaption>Page ${page} of ${inspection.sheets.length} - ${inkPercent}% ink, ${inkPercentNoBg}% without backgrounds</figcaption></figure>`;
 }
 
 function list(findings: Finding[]): string {

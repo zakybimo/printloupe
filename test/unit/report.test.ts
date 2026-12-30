@@ -3,7 +3,7 @@ import type { CheckResult, Finding } from '../../src/core/types.js';
 import { htmlReport } from '../../src/report/html.js';
 import { markdownReport } from '../../src/report/markdown.js';
 import { terminalReport } from '../../src/report/terminal.js';
-import type { Session } from '../../src/session.js';
+import type { Audit, Session } from '../../src/session.js';
 
 const finding = (extra: Partial<Finding> = {}): Finding => ({
   id: 'split-element:.items tr', rule: 'split-element', severity: 'error', selector: '.items tr', message: 'Table row is cut between pages 1 and 2',
@@ -12,7 +12,7 @@ const finding = (extra: Partial<Finding> = {}): Finding => ({
 });
 const result = (findings: Finding[], extra: Partial<CheckResult> = {}): CheckResult => ({
   tool: 'printloupe', version: '0.1.0', target: 'file:///x/invoice.html', browser: 'Chrome (160)',
-  papers: [{ setup: { paper: 'a4', orientation: 'portrait', margins: 'default', widthMm: 210, heightMm: 297, marginMm: 10 }, sheets: [1, 2].map((page) => ({ page, widthPt: 595, heightPt: 842, printable: { x: 0, y: 0, width: 1, height: 1 } })), scale: 1, findings, notices: ['A notice.'] }],
+  papers: [{ setup: { paper: 'a4', orientation: 'portrait', margins: 'default', widthMm: 210, heightMm: 297, marginMm: 10 }, sheets: [1, 2].map((page) => ({ page, widthPt: 595, heightPt: 842, printable: { x: 0, y: 0, width: 1, height: 1 }, inkPercent: 10 + page, inkPercentNoBg: 7 + page })), scale: 1, findings, notices: ['A notice.'] }],
   crossPaper: [], summary: { error: findings.length, warn: 0, info: 0 }, patch: null, ...extra,
 });
 
@@ -24,6 +24,27 @@ test('terminal output leads with the page count and ends with a verdict', () => 
   expect(text).toContain('note   A notice.');
   expect(text).toContain('1 error, 0 warnings');
   expect(text).toContain('The generated patch clears all of them (A4: 3 to 2 pages).');
+});
+
+test('text and markdown name the ink on each sheet, with and without background graphics', () => {
+  const line = 'Ink per page: 11%, 12%. Without background graphics: 8%, 9%.';
+  expect(terminalReport(result([]), { color: false })).toContain(line);
+  expect(markdownReport(result([]))).toContain(line);
+});
+
+test('a long document gets the average ink and the heaviest page instead of a long list', () => {
+  const long = result([]);
+  const [sheet] = long.papers[0]!.sheets;
+  long.papers[0]!.sheets = Array.from({ length: 9 }, (_, i) => ({ ...sheet!, page: i + 1, inkPercent: i === 6 ? 90 : 0, inkPercentNoBg: 4 }));
+  expect(terminalReport(long, { color: false })).toContain('Ink per page: 10% on average, at most 90% (page 7). Without background graphics: 4% on average.');
+});
+
+test('the HTML report puts the ink under each sheet', async () => {
+  const session = { engine: { rasterize: () => ({ width: 1, height: 1, data: new Uint8Array(4) }) } } as unknown as Session;
+  const all = result([]);
+  const audit = { renders: [{ inspection: all.papers[0]!, capture: { pdf: { on: new Uint8Array() } } }], crossPaper: [] } as unknown as Audit;
+  const html = await htmlReport(all, audit, session);
+  expect(html).toContain('<figcaption>Page 1 of 2 - 11% ink, 8% without backgrounds</figcaption>');
 });
 
 test('terminal output for a clean page', () => {

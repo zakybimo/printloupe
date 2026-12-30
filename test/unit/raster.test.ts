@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { backdrop, changedRatio, contentExtent, darkRatio, type Raster } from '../../src/pdf/raster.js';
+import { backdrop, changedRatio, contentExtent, darkRatio, inkPercent, type Raster } from '../../src/pdf/raster.js';
 
 type Paint = [x: number, y: number, w: number, h: number, rgb: number];
 
@@ -34,6 +34,19 @@ test('ignored boxes do not count as content', () => {
 
 test('dark ratio counts dark pixels only', () => {
   expect(darkRatio(canvas(10, 10, [0, 0, 10, 5, 0x0b1020], [0, 5, 10, 2, 0x2f7ae5]))).toBeCloseTo(0.5);
+});
+
+test('ink is how dark a page is on average, in whole percent', () => {
+  expect(inkPercent(canvas(10, 10))).toBe(0);
+  expect(inkPercent(canvas(10, 10, [0, 0, 10, 10, 0x000000]))).toBe(100);
+  expect(inkPercent(canvas(10, 10, [0, 0, 10, 1, 0x000000], [0, 1, 1, 1, 0x000000]))).toBe(11);
+  expect(inkPercent(canvas(10, 10, [0, 0, 10, 10, 0x808080]))).toBe(50);
+});
+
+test('ink weighs colours by Rec. 709 luma, as a laser printer sees them', () => {
+  expect(inkPercent(canvas(4, 4, [0, 0, 4, 4, 0xff0000]))).toBe(79);
+  expect(inkPercent(canvas(4, 4, [0, 0, 4, 4, 0x00ff00]))).toBe(28);
+  expect(inkPercent(canvas(4, 4, [0, 0, 4, 4, 0x0000ff]))).toBe(93);
 });
 
 test('changed ratio looks only inside the box and ignores faint differences', () => {

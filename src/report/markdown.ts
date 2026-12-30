@@ -1,5 +1,5 @@
 import type { CheckResult, Finding } from '../core/types.js';
-import { countSuffix, describePatch, describeSetup, everyFinding, plural, printableLines } from './shared.js';
+import { countSuffix, describeInk, describePatch, describeSetup, everyFinding, plural, printableLines } from './shared.js';
 
 const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ');
 /** A code span with a longer fence than any run of backticks inside it. */
@@ -22,7 +22,7 @@ export function markdownReport(result: CheckResult): string {
     '',
   ];
   for (const inspection of result.papers) {
-    lines.push(`### ${describeSetup(inspection)}`, '', ...inspection.notices.map((notice) => `> ${notice}\n`));
+    lines.push(`### ${describeSetup(inspection)}`, '', describeInk(inspection), '', ...inspection.notices.map((notice) => `> ${notice}\n`));
     lines.push(...(inspection.findings.length > 0 ? table(inspection.findings) : ['No problems found.', '']));
   }
   if (result.crossPaper.length > 0) lines.push('### Across papers', '', ...table(result.crossPaper));
