@@ -37,3 +37,17 @@ test('the report shows the ink bomb, the leaked navbar and the headerless table'
   expect(rules).toEqual(['background-loss', 'dark-ink-bomb', 'fixed-chrome-leak', 'horizontal-overflow', 'missing-thead-repeat', 'orphan-heading']);
   expect(result.patch!.remaining.filter((id) => !id.startsWith('missing-thead-repeat'))).toEqual([]);
 });
+
+test('the receipt loses its prices, shrinks, and is cut at the total, and the patch clears all of it', async () => {
+  const sample = SAMPLES.find((s) => s.slug === 'receipt')!;
+  expect([sample.title, sample.papers]).toEqual(['Receipt', ['thermal']]);
+  const { papers, patch } = await session.check(sample.target, { papers: sample.papers });
+  expect(papers[0]!.scale).toBeLessThan(1);
+  expect(papers[0]!.findings.map(({ severity, rule, selector }) => `${severity} ${rule} ${selector}`)).toEqual([
+    'error horizontal-overflow .basket',
+    'error split-element .summary',
+    'warn horizontal-overflow .barcode',
+    'warn background-loss .banner',
+  ]);
+  expect(patch).toMatchObject({ followUps: [], remaining: [], introduced: [], hidden: [], unreadable: [] });
+});

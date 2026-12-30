@@ -45,7 +45,7 @@ test('a missing file exits 2 without a stack trace', async () => {
 test('demo starts, serves the samples and stops', async ({ request }) => {
   const demo = await startCli(['demo', '--no-open']);
   const state = (await (await request.get(`${demo.url}api/state`)).json()) as { documents: unknown[] };
-  expect(state.documents).toHaveLength(3);
+  expect(state.documents).toHaveLength(4);
   await demo.stop();
 });
 

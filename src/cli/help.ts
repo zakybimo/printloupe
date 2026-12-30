@@ -32,7 +32,7 @@ ${PAGE_OPTIONS}
 `,
   demo: `Usage: printloupe demo [options]
 
-Opens the workbench with three sample documents that print badly.
+Opens the workbench with four sample documents that print badly.
 
 Options:
   --no-open             Do not open a browser
@@ -48,7 +48,7 @@ export function helpText(topic: keyof typeof TOPICS | null): string {
 Usage:
   printloupe <url-or-html-file>         Open the print workbench
   printloupe check <url-or-html-file>   Audit from the terminal or CI
-  printloupe demo                       Try it on three sample documents
+  printloupe demo                       Try it on four sample documents
 
 Run printloupe <command> --help for the options.
 `;

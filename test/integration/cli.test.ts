@@ -142,13 +142,13 @@ test.concurrent('inspect serves the target with the chosen page options until st
   expect(text).toContain('Watching clean.html');
 });
 
-test.concurrent('demo serves three samples and opens the browser', async () => {
+test.concurrent('demo serves four samples and opens the browser', async () => {
   await serve(['demo', '--port', '0'], async (url, opened) => {
     const state = (await (await fetch(`${url}api/state`)).json()) as WorkbenchState;
-    expect(state.documents.map((d) => d.slug)).toEqual(['invoice', 'resume', 'report']);
+    expect(state.documents.map((d) => d.slug)).toEqual(['invoice', 'resume', 'report', 'receipt']);
     expect(opened).toEqual([url]);
     // The resume only goes wrong next to US Letter.
-    expect(state.documents.map((d) => d.papers)).toEqual([['a4'], ['a4', 'letter'], ['a4']]);
+    expect(state.documents.map((d) => d.papers)).toEqual([['a4'], ['a4', 'letter'], ['a4'], ['thermal']]);
   });
 });
 
