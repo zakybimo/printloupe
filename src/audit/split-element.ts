@@ -19,7 +19,8 @@ export function splitElement({ elements, fragments, sheets }: Capture): Hit[] {
     const height = parts.reduce((sum, f) => sum + f.height, 0);
     if (height > pageHeight * LARGEST_UNIT) return;
     // A card and its figure are cut as one. A row or signature in it keeps its own, more severe finding.
-    const alreadySaid = role === 'card' || role === 'figure' ? (up: number) => cards.has(up) || units.has(up) : (up: number) => units.has(up);
+    const inCard = role === 'card' || role === 'figure';
+    const alreadySaid = (up: number) => units.has(up) || (inCard && cards.has(up));
     if (hasAncestor(elements, i, alreadySaid)) return;
     (role === 'card' ? cards : units).add(i);
 
