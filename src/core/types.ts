@@ -1,0 +1,100 @@
+export type PaperName = 'a4' | 'letter' | 'legal' | 'thermal';
+export type Orientation = 'portrait' | 'landscape';
+export type MarginName = 'none' | 'narrow' | 'default' | 'wide';
+export type Severity = 'error' | 'warn' | 'info';
+
+export type RuleId =
+  | 'trailing-blank-page'
+  | 'horizontal-overflow'
+  | 'split-element'
+  | 'orphan-heading'
+  | 'missing-thead-repeat'
+  | 'background-loss'
+  | 'fixed-chrome-leak'
+  | 'paper-size-parity'
+  | 'dark-ink-bomb';
+
+export interface SetupRequest {
+  paper: PaperName;
+  orientation?: Orientation;
+  margins?: MarginName;
+}
+
+export interface PageSetup {
+  paper: PaperName;
+  orientation: Orientation;
+  margins: MarginName;
+  widthMm: number;
+  heightMm: number;
+  marginMm: number;
+}
+
+/** PDF points (1/72 inch), measured from the top left corner of the sheet. */
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The part of an element painted on one sheet. Pages count from 1. */
+export interface Fragment extends Box {
+  page: number;
+}
+
+export interface CssRule {
+  selector: string;
+  declarations: Record<string, string>;
+}
+
+export interface Finding {
+  /** Rule and selector, stable between runs so a patched run can be compared with the original. */
+  id: string;
+  rule: RuleId;
+  severity: Severity;
+  selector: string;
+  message: string;
+  evidence: string;
+  /** How many elements share this selector and problem. */
+  count: number;
+  locations: Fragment[];
+  /** CSS for the patch, or null when only the markup can solve it. */
+  fix: CssRule[] | null;
+  advice: string;
+}
+
+export interface SheetInfo {
+  page: number;
+  widthPt: number;
+  heightPt: number;
+  /** Area inside the margins, as Chromium applied them. */
+  printable: Box;
+}
+
+export interface Inspection {
+  setup: PageSetup;
+  sheets: SheetInfo[];
+  /** 1 unless Chromium shrank the document to fit. */
+  scale: number;
+  findings: Finding[];
+  notices: string[];
+}
+
+export interface PatchResult {
+  css: string;
+  /** Finding ids still reported after rendering with the patch. */
+  remaining: string[];
+  pages: { paper: PaperName; before: number; after: number }[];
+}
+
+export interface CheckResult {
+  tool: 'printloupe';
+  version: string;
+  target: string;
+  browser: string;
+  papers: Inspection[];
+  /** Findings that compare papers and so belong to none of them. */
+  crossPaper: Finding[];
+  summary: Record<Severity, number>;
+  patch: PatchResult | null;
+}
