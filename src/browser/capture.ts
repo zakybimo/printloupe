@@ -5,7 +5,7 @@ import type { Box, Fragment, PageSetup, SheetInfo } from '../core/types.js';
 import type { PdfEngine } from '../pdf/pdfium.js';
 import type { Raster } from '../pdf/raster.js';
 import type { Capture } from './captured.js';
-import { addSentinels, applyPatch, collectFacts, paintProbe, removeSentinels } from './inpage.js';
+import { addSentinels, applyCss, collectFacts, paintProbe, PROBE_CSS, removeSentinels } from './inpage.js';
 
 export interface CaptureRequest {
   browser: Browser;
@@ -50,7 +50,7 @@ async function measure(context: BrowserContext, { engine, target, setup, patchCs
     if (request.url().startsWith('file:')) files.add(request.url());
   });
   await load(page, target);
-  if (patchCss) await page.evaluate(applyPatch, patchCss);
+  if (patchCss) await page.evaluate(applyCss, patchCss);
   await page.emulateMedia({ media: 'print' });
 
   const print = (printBackground: boolean) => printPdf(page, setup, printBackground);
@@ -68,6 +68,7 @@ async function measure(context: BrowserContext, { engine, target, setup, patchCs
   });
   const { elements, shared, overflow, total } = await page.evaluate(collectFacts, ELEMENT_LIMIT);
   await page.setViewportSize(VIEWPORT);
+  await page.evaluate(applyCss, PROBE_CSS);
   await page.evaluate(paintProbe);
   const probe = engine.fills(await print(true));
 
@@ -128,7 +129,8 @@ async function load(page: Page, target: Target): Promise<void> {
   if (/^https?:/.test(target.url)) {
     await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
   }
-  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  // Through the prototype, because a form called "fonts" hides the document's own property.
+  await page.evaluate(() => (Reflect.get(Document.prototype, 'fonts', document) as FontFaceSet).ready.then(() => {}));
 }
 
 function printPdf(page: Page, setup: PageSetup, printBackground: boolean): Promise<Buffer> {

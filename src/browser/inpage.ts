@@ -57,27 +57,32 @@ export interface ElementFacts {
   interactive: boolean;
 }
 
-export function applyPatch(css: string): void {
+/** Adds a stylesheet after all others. */
+export function applyCss(css: string): void {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(css);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  // Through the prototype, because a form called "adoptedStyleSheets" hides the document's own property.
+  const sheets = Reflect.get(Document.prototype, 'adoptedStyleSheets', document) as CSSStyleSheet[];
+  Reflect.set(Document.prototype, 'adoptedStyleSheets', [...sheets, sheet], document);
 }
 
 export function addSentinels({ box, ruler }: { box: string; ruler: string }): void {
+  // Through the prototype, because a form called "body" hides the document's own property.
+  const own = (key: 'body' | 'documentElement') => Reflect.get(Document.prototype, key, document) as HTMLElement;
   for (const [color, size] of [
     [box, 'inset:0'],
     [ruler, 'left:0;top:0;width:100px;height:4px'],
   ]) {
-    const sentinel = document.createElement('div');
+    const sentinel = Document.prototype.createElement.call(document, 'div') as HTMLDivElement;
     sentinel.dataset.printloupeSentinel = '';
     sentinel.style.cssText = `all:initial;position:fixed;${size};z-index:2147483647;background:${color};print-color-adjust:exact`;
     // Before the body: after it, a trailing forced break would push the sentinel onto a page of its own.
-    document.documentElement.insertBefore(sentinel, document.body);
+    own('documentElement').insertBefore(sentinel, own('body'));
   }
 }
 
 export function removeSentinels(): void {
-  for (const sentinel of document.querySelectorAll('[data-printloupe-sentinel]')) sentinel.remove();
+  for (const sentinel of Document.prototype.querySelectorAll.call(document, '[data-printloupe-sentinel]')) sentinel.remove();
 }
 
 export interface PageFacts {
@@ -127,22 +132,24 @@ export function collectFacts(limit: number): PageFacts {
     return mean[3] > 0.5 ? mean : parseColor(backgroundColor);
   };
 
-  // A form field called "id" or "matches" hides the form's own property, so forms are read through their prototype.
-  const safe = <T extends Element>(node: T): T =>
-    node instanceof HTMLFormElement
+  // A field called "id" hides that property of its form, and a form called "body" does so on the document.
+  // Both are read through their prototype.
+  const safe = <T extends Element | Document>(node: T): T =>
+    node instanceof HTMLFormElement || node instanceof Document
       ? new Proxy(node, {
           get: (_, key) => {
-            const value: unknown = Reflect.get(HTMLFormElement.prototype, key, node);
+            const value: unknown = Reflect.get(node instanceof Document ? Document.prototype : HTMLFormElement.prototype, key, node);
             return typeof value === 'function' ? value.bind(node) : value;
           },
         })
       : node;
 
-  const found: Element[] = [document.documentElement, document.body];
+  const { documentElement, body } = safe(document);
+  const found: Element[] = [documentElement, body];
   const answers = new Map<string, Element[]>();
   const matching = (selector: string): Element[] => {
     let answer = answers.get(selector);
-    if (!answer) answers.set(selector, (answer = [...document.querySelectorAll(selector)]));
+    if (!answer) answers.set(selector, (answer = [...safe(document).querySelectorAll(selector)]));
     return answer;
   };
   /** Selectors that spell out the way to one element, so they need no lookup. */
@@ -163,7 +170,7 @@ export function collectFacts(limit: number): PageFacts {
     const root = node.getRootNode() as Document | ShadowRoot;
     const tag = CSS.escape(localName);
     if (root instanceof ShadowRoot) return `${groupOf(root.host)} >>> ${tag}`;
-    if (element === document.body || element === document.documentElement) return tag;
+    if (element === body || element === documentElement) return tag;
     const id = `#${CSS.escape(node.id)}`;
     if (id !== '#' && matching(id).length === 1) return id;
     // Classes on table cells are usually about alignment, and shared by headers and body cells.
@@ -171,7 +178,7 @@ export function collectFacts(limit: number): PageFacts {
     const name = cell ? undefined : [...node.classList].find((token) => !UTILITY.test(token));
     if (name) return `.${CSS.escape(name)}`;
     if (NAMED_TAGS.has(node.tagName)) {
-      for (let scope = node.parentElement; scope && scope !== document.body; scope = safe(scope).parentElement) {
+      for (let scope = node.parentElement; scope && scope !== body; scope = safe(scope).parentElement) {
         if (safe(scope).id || [...safe(scope).classList].some((token) => !UTILITY.test(token))) {
           const inside = localName === 'tr' && node.parentElement!.localName === 'tbody' ? 'tbody tr' : tag;
           return `${groupOf(scope)} ${inside}`.replace(/ tbody tbody /, ' tbody ');
@@ -216,7 +223,7 @@ export function collectFacts(limit: number): PageFacts {
       walk(safe(child));
     }
   };
-  walk(document.body);
+  walk(body);
   (window as unknown as { __printloupe: Element[] }).__printloupe = found;
 
   const indexOf = new Map(found.map((element, index) => [element, index]));
@@ -282,7 +289,7 @@ export function collectFacts(limit: number): PageFacts {
       text: text.replace(/\s+/g, ' ').trim().slice(0, 60),
       parent,
       fixedRoot: style.position === 'fixed' ? index : (up?.fixedRoot ?? -1),
-      clipped: Boolean(up?.clipped) || (parentElement !== document.body && parentElement !== document.documentElement && (parentStyle?.overflowX ?? 'visible') !== 'visible'),
+      clipped: Boolean(up?.clipped) || (parentElement !== body && parentElement !== documentElement && (parentStyle?.overflowX ?? 'visible') !== 'visible'),
       table: tag === 'table' ? index : (up?.table ?? -1),
       section: section ?? null,
       display: style.display,
@@ -316,7 +323,7 @@ export function collectFacts(limit: number): PageFacts {
   const shared = [...new Set(elements.filter(({ alone }) => !alone).map(({ group }) => group))].map(
     (group): PageFacts['shared'][number] => [group, matching(group).map((element) => indexOf.get(element) ?? -1)],
   );
-  return { elements, shared, total, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
+  return { elements, shared, total, overflow: Math.max(0, documentElement.scrollWidth - innerWidth) };
 
   /** A colour equal to the parent's may be inherited or declared. Recolouring the parent for a moment tells them apart. */
   function settleInheritance(): void {
@@ -336,19 +343,19 @@ export function collectFacts(limit: number): PageFacts {
   }
 }
 
+/** Takes every other colour off the page, so that only the probe is painted. */
+export const PROBE_CSS = `
+html, body, *, ::before, ::after { background: none !important; color: transparent !important; border-color: transparent !important; box-shadow: none !important; outline-color: transparent !important; opacity: 1 !important; transition: none !important; animation-play-state: paused !important; print-color-adjust: exact !important }
+svg * { fill: transparent !important; stroke: transparent !important }`;
+
 // Gives element n the background colour n + 1. Backgrounds never move a page break.
-// The root and body are left out because their background fills the whole sheet.
+// The root and body come first and are left out, because their background fills the whole sheet.
 export function paintProbe(): void {
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(
-    `html, body, *, ::before, ::after { background: none !important; color: transparent !important; border-color: transparent !important; box-shadow: none !important; outline-color: transparent !important; opacity: 1 !important; transition: none !important; animation-play-state: paused !important; print-color-adjust: exact !important }
-     svg * { fill: transparent !important; stroke: transparent !important }`,
-  );
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-  (window as unknown as { __printloupe: (HTMLElement | SVGElement)[] }).__printloupe.forEach((element, index) => {
-    if (element === document.documentElement || element === document.body) return;
+  (window as unknown as { __printloupe: Element[] }).__printloupe.forEach((element, index) => {
+    // Elements from an unknown XML namespace have no style.
+    const inline = Reflect.get(Object.getPrototypeOf(element), 'style', element) as CSSStyleDeclaration | undefined;
+    if (index < 2 || !inline) return;
     const id = index + 1;
-    const inline = Reflect.get(Object.getPrototypeOf(element), 'style', element) as CSSStyleDeclaration;
     inline.setProperty('background', `rgb(${id >> 16} ${(id >> 8) & 255} ${id & 255})`, 'important');
     inline.setProperty('print-color-adjust', 'exact', 'important');
   });

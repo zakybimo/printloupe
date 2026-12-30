@@ -139,6 +139,17 @@ test('form fields named like DOM properties do not hide the form', async () => {
   expect(elementIn(result, '#after').fragments).toHaveLength(1);
 });
 
+test('a page is measured whatever its forms are called', async () => {
+  const names = ['body', 'fonts', 'documentElement', 'querySelectorAll', 'createElement', 'adoptedStyleSheets'];
+  const result = await captureHtml(`${names.map((name) => `<form name="${name}"></form>`).join('')}<p id="after">x</p>`, {}, '#after { color: rgb(1 2 3) }');
+  expect(elementIn(result, '#after')).toMatchObject({ color: [1, 2, 3, 1], fragments: [{ page: 1 }] });
+});
+
+test('an element from an unknown XML namespace is skipped, not fatal', async () => {
+  const result = await captureHtml('<p id="after">x</p><script>document.body.prepend(document.createElementNS("urn:example", "meta-data"))</script>');
+  expect(elementIn(result, '#after').fragments).toHaveLength(1);
+});
+
 test('tells utility classes from names that merely start like one', async () => {
   const names = ['items', 'top-bar', 'text-block', 'left-panel', 'table-totals'];
   const utilities = ['items-center', 'top-0', 'text-gray-500', 'mt-4', 'grid-cols-2', 'max-w-3xl', 'bg-white', 'flex-col', 'hover:underline'];
