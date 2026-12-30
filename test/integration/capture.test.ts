@@ -202,3 +202,10 @@ test('an HTTP error page is refused', async () => {
 test('a server that is not running is a clear error', async () => {
   await expect(open('http://127.0.0.1:9/')).rejects.toThrow(/^Could not load http:\/\/127\.0\.0\.1:9\/: /);
 });
+
+test('prints where transitions and animations end, not a moment on the way', async () => {
+  const css = '@keyframes in{from{opacity:0}}@keyframes blink{from{opacity:0}}#in{animation:in 60s both}#blink{animation:blink 60s infinite}#fade{color:red;transition:color 60s}@media print{#fade{color:rgb(1 2 3)}}';
+  const result = await captureHtml(`<style>${css}</style><p id="in">a</p><p id="blink">b</p><p id="fade">c</p>`);
+  expect(['#in', '#blink', '#fade'].map((selector) => elementIn(result, selector).visible)).toEqual([true, true, true]);
+  expect(elementIn(result, '#fade').color).toEqual([1, 2, 3, 1]);
+});

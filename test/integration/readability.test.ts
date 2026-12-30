@@ -123,3 +123,10 @@ test('text that was pale before the patch is not blamed on it', async () => {
   const { patch } = await patched('<style>.pale{color:#ddd}</style><nav>Menu</nav><p class="pale">Fine print</p>');
   expect(patch.unreadable).toEqual([]);
 });
+
+test('a badge that fades between colours keeps its light text, and prints in its final colour', async () => {
+  const { patch, colorOf } = await patched(`
+    <style>body{background:#111;color:#fff}.badge{background:#0a5bd3;display:inline-block;transition:color .2s}</style><p>Report</p><p><span class="badge">Paid</span></p>`);
+  expect([colorOf('Report'), colorOf('Paid')]).toEqual([INK, WHITE]);
+  expect(patch).toMatchObject({ remaining: [], hidden: [], unreadable: [] });
+});

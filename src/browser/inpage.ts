@@ -66,6 +66,18 @@ export function applyCss(css: string): void {
   Reflect.set(Document.prototype, 'adoptedStyleSheets', [...sheets, sheet], document);
 }
 
+/** Keeps colours from fading, so that a new one can be read and printed at once. */
+export const STILL_CSS = '*, ::before, ::after { transition: none !important }';
+
+/** Takes animations to where they end. Those that never end are taken off, which leaves the element's own style. */
+export function settleAnimations(): void {
+  for (const animation of Document.prototype.getAnimations.call(document)) {
+    if (!(animation.timeline instanceof DocumentTimeline)) continue;
+    if (animation.effect?.getComputedTiming().endTime === Infinity) animation.cancel();
+    else animation.finish();
+  }
+}
+
 export function addSentinels({ box, ruler }: { box: string; ruler: string }): void {
   // Through the prototype, because a form called "body" hides the document's own property.
   const own = (key: 'body' | 'documentElement') => Reflect.get(Document.prototype, key, document) as HTMLElement;
@@ -348,7 +360,7 @@ export function collectFacts(limit: number): PageFacts {
 
 /** Takes every other colour off the page, so that only the probe is painted. */
 export const PROBE_CSS = `
-html, body, *, ::before, ::after { background: none !important; color: transparent !important; border-color: transparent !important; box-shadow: none !important; outline-color: transparent !important; opacity: 1 !important; transition: none !important; animation-play-state: paused !important; print-color-adjust: exact !important }
+html, body, *, ::before, ::after { background: none !important; color: transparent !important; border-color: transparent !important; box-shadow: none !important; outline-color: transparent !important; opacity: 1 !important; print-color-adjust: exact !important }
 svg * { fill: transparent !important; stroke: transparent !important }`;
 
 // Gives element n the background colour n + 1. Backgrounds never move a page break.

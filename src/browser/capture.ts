@@ -5,7 +5,7 @@ import type { Box, Fragment, PageSetup, SheetInfo } from '../core/types.js';
 import type { PdfEngine } from '../pdf/pdfium.js';
 import type { Raster } from '../pdf/raster.js';
 import type { Capture } from './captured.js';
-import { addSentinels, applyCss, collectFacts, paintProbe, PROBE_CSS, removeSentinels } from './inpage.js';
+import { addSentinels, applyCss, collectFacts, paintProbe, PROBE_CSS, removeSentinels, settleAnimations, STILL_CSS } from './inpage.js';
 
 export interface CaptureRequest {
   browser: Browser;
@@ -50,8 +50,10 @@ async function measure(context: BrowserContext, { engine, target, setup, patchCs
     if (request.url().startsWith('file:')) files.add(request.url());
   });
   await load(page, target);
+  await page.evaluate(applyCss, STILL_CSS);
   if (patchCss) await page.evaluate(applyCss, patchCss);
   await page.emulateMedia({ media: 'print' });
+  await page.evaluate(settleAnimations);
 
   const print = (printBackground: boolean) => printPdf(page, setup, printBackground);
   const on = await print(true);
