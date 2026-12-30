@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -156,4 +156,12 @@ test.concurrent('--watch refuses a URL', async () => {
   const { code, err } = await cli('inspect', 'http://localhost:9/', '--watch');
   expect(code).toBe(2);
   expect(err).toContain('--watch follows local files');
+});
+
+test.concurrent('an error nobody foresaw is one line, without a stack trace or local folders', async () => {
+  await mkdir(join(folder, 'taken'));
+  const { code, err } = await cli('check', 'clean.html', '--html', 'taken');
+  expect(code).toBe(2);
+  expect(err).toMatch(/^printloupe: E[A-Z]+: [^\n]*'taken'\n$/);
+  expect(err).not.toContain('printloupe cli ');
 });

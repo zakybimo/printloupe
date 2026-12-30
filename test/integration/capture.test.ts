@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { uniqueSelector } from '../../src/audit/model.js';
 import { capture } from '../../src/browser/capture.js';
 import { collectFacts } from '../../src/browser/inpage.js';
@@ -208,4 +208,17 @@ test('prints where transitions and animations end, not a moment on the way', asy
   const result = await captureHtml(`<style>${css}</style><p id="in">a</p><p id="blink">b</p><p id="fade">c</p>`);
   expect(['#in', '#blink', '#fade'].map((selector) => elementIn(result, selector).visible)).toEqual([true, true, true]);
   expect(elementIn(result, '#fade').color).toEqual([1, 2, 3, 1]);
+});
+
+test('a page that crashes Chromium ends in a clear error', async () => {
+  const script = 'Object.defineProperty(FontFaceSet.prototype, "ready", { get: () => new Promise(() => {}) })';
+  const target = { url: `data:text/html,${encodeURIComponent(`<p>x</p><script>${script}</script>`)}`, label: 'big', shown: 'big.html', file: null };
+  const known = new Set(browser().contexts());
+  const work = capture({ browser: browser(), engine: engine(), target, setup: resolveSetup({ paper: 'a4' }), patchCss: '' });
+  const failure = expect(work).rejects.toThrow(/^Chromium crashed while printing big\.html\. The page may need more memory than it can get\.$/);
+  const page = await vi.waitUntil(() => browser().contexts().find((context) => !known.has(context))?.pages()[0]);
+  await page.waitForFunction('document.readyState === "complete" && location.protocol === "data:"');
+  const cdp = await page.context().newCDPSession(page);
+  cdp.send('Page.crash').catch(() => {});
+  await failure;
 });

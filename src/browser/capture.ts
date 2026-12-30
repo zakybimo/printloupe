@@ -37,6 +37,9 @@ export async function capture(request: CaptureRequest): Promise<Capture> {
   });
   try {
     return await Promise.race([measure(context, request), late]);
+  } catch (error) {
+    if (!/(?:page|target) crashed/i.test(String(error))) throw error;
+    throw new UserError(`Chromium crashed while printing ${target.shown}. The page may need more memory than it can get.`);
   } finally {
     clearTimeout(timer);
     await context.close();
