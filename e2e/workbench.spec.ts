@@ -276,3 +276,12 @@ test.describe('a local file', () => {
     await cli.stop();
   });
 });
+
+for (const width of [1280, 1366]) {
+  test(`the toolbar stays on one row on a ${width}px screen`, async ({ page, demo }) => {
+    await page.setViewportSize({ width, height: 768 });
+    await open(page, demo);
+    const toolbar = await page.getByRole('region', { name: 'Page setup and view' }).boundingBox();
+    expect(toolbar!.height).toBeLessThan(60);
+  });
+}

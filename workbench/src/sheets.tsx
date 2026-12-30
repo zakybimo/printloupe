@@ -3,6 +3,7 @@ import type { View } from '../../src/core/api.js';
 import type { Inspection, SheetInfo } from '../../src/core/types.js';
 import { imageUrl } from './api.js';
 import type { ListedFinding, Place } from './findings.js';
+import { labelShifts } from './labels.js';
 import { Lens } from './lens.js';
 
 const NAMES = { a4: 'A4', letter: 'US Letter', legal: 'US Legal', thermal: 'Thermal 80mm' };
@@ -67,7 +68,7 @@ function Sheet({ view, inspection, sheet, findings, backgrounds, markers, loupe,
     )
     // Small marks go last so that a mark for the whole page never covers them.
     .sort((a, b) => b.place.width * b.place.height - a.place.width * a.place.height);
-  const sameCorner = (a: Place, b: Place) => Math.abs(a.x - b.x) < 8 && Math.abs(a.y - b.y) < 8;
+  const shifts = labelShifts(marks.map(({ place }) => place), PX_PER_PT * zoom);
   const resolution = RESOLUTIONS.find((step) => step >= PX_PER_PT * zoom * devicePixelRatio) ?? 4;
 
   return (
@@ -87,7 +88,7 @@ function Sheet({ view, inspection, sheet, findings, backgrounds, markers, loupe,
               aria-label={`Marker ${number}: ${finding.message}, ${finding.selector}`}
               onClick={() => onSelect(selected === finding.id ? null : finding.id)}
             >
-              <b style={{ marginLeft: `${marks.slice(0, index).filter((mark) => sameCorner(mark.place, place)).length * 21}px` }}>{number}</b>
+              <b style={{ marginLeft: `${shifts[index]}px` }}>{number}</b>
             </button>
           ))}
         {loupe && <Lens page={page} image={url(4)} widthMm={sheet.widthPt * (25.4 / 72)} heightMm={sheet.heightPt * (25.4 / 72)} />}

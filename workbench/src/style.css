@@ -51,12 +51,12 @@ h1 { font-size: 17px; font-weight: 750; letter-spacing: -.02em; }
 .banner { padding: 10px 16px; color: var(--panel); background: var(--ink); }
 
 /* Toolbar */
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 .segments { display: flex; flex-wrap: wrap; }
 .segments label { position: relative; margin-left: -1px; }
 .segments input { position: absolute; inset: 0; margin: 0; opacity: 0; }
 .segments span, .toolbar button, select {
-  display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 11px; border: 1px solid var(--edge); background: var(--raised);
+  display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 10px; border: 1px solid var(--edge); background: var(--raised);
 }
 .segments label:first-of-type span { border-radius: 4px 0 0 4px; }
 .segments label:last-of-type span { border-radius: 0 4px 4px 0; }
@@ -161,6 +161,9 @@ pre { max-height: 300px; margin: 12px 0; padding: 12px; overflow: auto; backgrou
 .message p { margin: 8px 0 16px; overflow-wrap: anywhere; }
 .message h2 { font-size: 20px; }
 
+@media (max-width: 1350px) {
+  .outline { display: none; }
+}
 @media (max-width: 960px) {
   body { height: auto; min-height: 100dvh; }
   .bench { grid-template-columns: minmax(0, 1fr); }
