@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 import { run } from '../../src/cli/main.js';
+import type { WorkbenchState } from '../../src/core/api.js';
 import type { CheckResult } from '../../src/core/types.js';
 
 let folder: string;
@@ -13,10 +14,33 @@ beforeAll(async () => {
   await writeFile(join(folder, 'error.html'), '<!doctype html><title><b>&</title><main id="a&b" style="min-height:100vh;border:1px solid">&lt;script&gt;</main>');
 });
 
+/** Starts a command that serves until aborted, and hands over its URL and output. */
+const serve = async (argv: string[], use: (url: string, opened: string[]) => Promise<void>) => {
+  const abort = new AbortController();
+  const opened: string[] = [];
+  const url = Promise.withResolvers<string>();
+  let text = '';
+  const done = run(argv, {
+    cwd: folder,
+    color: false,
+    signal: abort.signal,
+    open: (address) => opened.push(address),
+    err: (message) => url.reject(new Error(message)),
+    out: (chunk) => {
+      text += chunk;
+      const match = /http:\/\/127\.0\.0\.1:\d+\//.exec(text);
+      if (match) url.resolve(match[0]);
+    },
+  });
+  await use(await url.promise, opened);
+  abort.abort();
+  return { code: await done, text };
+};
+
 const cli = async (...argv: string[]) => {
   let out = '';
   let err = '';
-  const code = await run(argv, { cwd: folder, color: false, out: (text) => (out += text), err: (text) => (err += text) });
+  const code = await run(argv, { cwd: folder, color: false, open: () => {}, out: (text) => (out += text), err: (text) => (err += text) });
   return { code, out, err };
 };
 
@@ -69,4 +93,28 @@ test.concurrent('usage and runtime failures exit 2 with one plain message', asyn
   expect(await cli('check', 'clean.html', '--browser', 'gone.exe')).toMatchObject({ code: 2 });
   expect((await cli('--version')).out).toBe('0.1.0\n');
   expect((await cli('--help')).out).toContain('printloupe check');
+});
+
+test.concurrent('inspect serves the target with the chosen page options until stopped', async () => {
+  const { code, text } = await serve(['clean.html', '--port', '0', '--watch', '--paper', 'a4,letter', '--landscape'], async (url, opened) => {
+    const state = (await (await fetch(`${url}api/state`)).json()) as WorkbenchState;
+    expect(state).toMatchObject({ watching: true, documents: [{ title: 'clean.html' }], initial: { papers: ['a4', 'letter'], orientation: 'landscape' } });
+    expect(opened).toEqual([]);
+  });
+  expect(code).toBe(0);
+  expect(text).toContain('Watching clean.html');
+});
+
+test.concurrent('demo serves three samples and opens the browser', async () => {
+  await serve(['demo', '--port', '0'], async (url, opened) => {
+    const state = (await (await fetch(`${url}api/state`)).json()) as WorkbenchState;
+    expect(state.documents.map((d) => d.slug)).toEqual(['invoice', 'resume', 'report']);
+    expect(opened).toEqual([url]);
+  });
+});
+
+test.concurrent('--watch refuses a URL', async () => {
+  const { code, err } = await cli('inspect', 'http://localhost:9/', '--watch');
+  expect(code).toBe(2);
+  expect(err).toContain('--watch follows local files');
 });

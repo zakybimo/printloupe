@@ -1,0 +1,130 @@
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import type { Preview, View, WorkbenchState } from '../../src/core/api.js';
+import { resolveTarget } from '../../src/core/target.js';
+import { startWorkbench, type Workbench } from '../../src/server/server.js';
+import { Session } from '../../src/session.js';
+
+let session: Session;
+let bench: Workbench;
+let folder: string;
+const page = (body: string, css = 'site.css') => `<!doctype html><title>t</title><link rel="stylesheet" href="${css}">${body}`;
+
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), 'printloupe-server-'));
+  await mkdir(join(folder, 'static', 'assets'), { recursive: true });
+  await writeFile(join(folder, 'static', 'index.html'), '<title>workbench</title>');
+  await writeFile(join(folder, 'static', 'assets', 'app.js'), 'export {}');
+  await writeFile(join(folder, 'secret.txt'), 'secret');
+  await writeFile(join(folder, 'site.css'), 'main{min-height:100vh;border:1px solid}');
+  await writeFile(join(folder, 'a.html'), page('<nav class="n">Menu</nav><main class="m">x</main>'));
+  session = await Session.start();
+  bench = await startWorkbench({
+    session,
+    documents: [{ slug: 'a', title: 'a.html', summary: '', target: resolveTarget(join(folder, 'a.html')) }],
+    initial: { papers: ['a4'], orientation: 'portrait', margins: 'default' },
+    port: 0,
+    watch: true,
+    staticDir: join(folder, 'static'),
+  });
+});
+afterAll(async () => {
+  await bench.close();
+  await session.close();
+});
+
+const get = (path: string) => fetch(new URL(path, bench.url));
+const json = async <T>(path: string) => (await get(path)).json() as Promise<T>;
+const raw = (path: string, headers = {}, method = 'GET') =>
+  new Promise<number>((done, fail) => {
+    const { hostname, port } = new URL(bench.url);
+    request({ hostname, port, path, method, headers }, (response) => {
+      response.resume();
+      done(response.statusCode!);
+    }).on('error', fail).end();
+  });
+
+test('serves the page, its assets and the state', async () => {
+  expect(await (await get('/')).text()).toContain('workbench');
+  expect((await get('/assets/app.js')).headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+  expect(await json<WorkbenchState>('/api/state')).toMatchObject({ version: '0.1.0', watching: true, documents: [{ slug: 'a', title: 'a.html' }] });
+});
+
+test('a view leads to real page images and PDFs, with and without backgrounds', async () => {
+  const view = await json<View>('/api/view?doc=a&papers=a4,letter&orientation=landscape');
+  expect(view.papers.map((p) => [p.setup.paper, p.setup.orientation])).toEqual([['a4', 'landscape'], ['letter', 'landscape']]);
+  const image = await get(`/api/render/${view.id}/a4/1.png?bg=off&scale=1`);
+  expect(image.headers.get('content-type')).toBe('image/png');
+  const png = Buffer.from(await image.arrayBuffer());
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([842, 596]);
+  const pdf = await get(`/api/render/${view.id}/letter.pdf?bg=on`);
+  expect(pdf.headers.get('content-disposition')).toBe('attachment; filename="a-letter.pdf"');
+  expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
+});
+
+test('a preview renders every fix, or only the ones asked for', async () => {
+  const all = await json<Preview>('/api/preview?doc=a&papers=a4');
+  expect(all.fixes.map((f) => f.id)).toEqual(['trailing-blank-page:.m', 'fixed-chrome-leak:.n']);
+  expect(all.papers[0]!.findings).toEqual([]);
+  expect(all.papers[0]!.sheets).toHaveLength(1);
+  const one = await json<Preview>(`/api/preview?doc=a&papers=a4&only=1&fix=${encodeURIComponent('fixed-chrome-leak:.n')}`);
+  expect(one.enabled).toEqual(['fixed-chrome-leak:.n']);
+  expect(one.css).not.toContain('.m');
+  expect(one.papers[0]!.sheets).toHaveLength(2);
+  const none = await json<Preview>('/api/preview?doc=a&papers=a4&only=1');
+  expect(none.css).toBe('');
+});
+
+test('bad requests get a status and a sentence', async () => {
+  for (const [path, status] of [
+    ['/api/view?doc=zzz&papers=a4', 404],
+    ['/api/view?doc=a&papers=a9', 400],
+    ['/api/view?doc=a&papers=a4&orientation=up', 400],
+    ['/api/render/zzz/a4/1.png', 404],
+    ['/api/nope', 404],
+  ] as const) {
+    const response = await get(path);
+    expect([path, response.status]).toEqual([path, status]);
+    expect(((await response.json()) as { error: string }).error).toMatch(/\.$/);
+  }
+  const { id } = await json<View>('/api/view?doc=a&papers=a4');
+  expect((await get(`/api/render/${id}/a4/99.png`)).status).toBe(404);
+  expect((await get(`/api/render/${id}/a4/1.png?scale=50`)).status).toBe(400);
+});
+
+test('refuses other hosts, other origins and paths outside the static folder', async () => {
+  expect(await raw('/api/state', { host: 'evil.example' })).toBe(403);
+  expect(await raw('/api/refresh', { origin: 'http://evil.example' }, 'POST')).toBe(403);
+  expect(await raw('/../secret.txt')).toBe(404);
+  expect(await raw('/%2e%2e%2fsecret.txt')).toBe(404);
+  expect(await raw('/assets/..%5c..%5csecret.txt')).toBe(404);
+});
+
+test('editing a stylesheet the page uses announces a reload and changes the next view', async () => {
+  const before = await json<View>('/api/view?doc=a&papers=a4');
+  expect(before.papers[0]!.sheets).toHaveLength(2);
+  const events = (await get('/api/events')).body!.pipeThrough(new TextDecoderStream()).getReader();
+  await events.read();
+  await writeFile(join(folder, 'site.css'), 'main{border:1px solid}');
+  expect((await events.read()).value).toContain('event: reload');
+  const after = await json<View>('/api/view?doc=a&papers=a4');
+  expect(after.id).not.toBe(before.id);
+  expect(after.papers[0]!.sheets).toHaveLength(1);
+  await events.cancel();
+});
+
+test('a taken port is an error when asked for, and skipped otherwise', async () => {
+  const blocker = createServer().listen(0, '127.0.0.1');
+  await new Promise((done) => blocker.once('listening', done));
+  const { port } = blocker.address() as AddressInfo;
+  const options = { session, documents: [], initial: { papers: ['a4' as const], orientation: 'portrait' as const, margins: 'default' as const }, watch: false, staticDir: join(folder, 'static') };
+  await expect(startWorkbench({ ...options, port })).rejects.toThrow(`Port ${port} is already in use`);
+  const other = await startWorkbench({ ...options, port: null, firstPort: port });
+  expect(Number(new URL(other.url).port)).toBeGreaterThan(port);
+  await other.close();
+  blocker.close();
+});

@@ -9,12 +9,16 @@ import { Session } from '../session.js';
 import { VERSION } from '../version.js';
 import { parseCli, type CheckCommand } from './args.js';
 import { helpText } from './help.js';
+import { serve } from './serve.js';
 
 export interface Io {
   cwd: string;
   color: boolean;
   out(text: string): void;
   err(text: string): void;
+  open(url: string): void;
+  /** Stops a serving command. */
+  signal?: AbortSignal;
 }
 
 /** Runs one command and resolves with the process exit code. */
@@ -30,8 +34,10 @@ export async function run(argv: string[], io: Io): Promise<number> {
         return 0;
       case 'check':
         return await check(command, io);
-      default:
-        throw new UserError(`${command.command} is not available yet.`);
+      case 'inspect':
+      case 'demo':
+        await serve(command, io);
+        return 0;
     }
   } catch (error) {
     io.err(`printloupe: ${error instanceof UserError ? error.message : ((error as Error).stack ?? String(error))}\n`);
