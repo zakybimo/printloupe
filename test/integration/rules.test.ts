@@ -74,6 +74,13 @@ describe('horizontal-overflow', () => {
     expect(finding).toMatchObject({ severity: 'error', selector: '.far', message: 'Never reaches the paper' });
   });
 
+  test('only the element that is off the sheet goes back into the flow', async () => {
+    const html = `${reset}<div class="wrap" style="position:relative;height:300px"><span class="tag" style="position:absolute;left:200px;top:120px">In place</span><span class="tag" style="position:absolute;left:3000px;top:0">Off</span></div>`;
+    const [finding, ...rest] = findings(await captureHtml(html), 'horizontal-overflow');
+    expect(rest).toEqual([]);
+    expect(finding!.fix).toEqual([{ selector: '.wrap > span:nth-of-type(2)', declarations: { position: 'static' } }]);
+  });
+
   test('content that makes Chromium shrink the page is a warning with the measured scale', async () => {
     const [finding, ...rest] = findings(await captureHtml(`${reset}<div class="wide" style="width:900px"><p>x</p></div>`), 'horizontal-overflow');
     expect(rest).toEqual([]);

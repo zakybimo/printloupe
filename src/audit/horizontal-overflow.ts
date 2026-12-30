@@ -1,7 +1,7 @@
 import type { Capture } from '../browser/captured.js';
 import type { ElementFacts } from '../browser/inpage.js';
 import type { CssRule } from '../core/types.js';
-import { hasAncestor, percent, points, type Hit } from './model.js';
+import { hasAncestor, percent, points, printing, selectorFor, type Hit } from './model.js';
 
 export function horizontalOverflow(capture: Capture): Hit[] {
   const { elements, fragments, sheets, scale, shrunk } = capture;
@@ -13,6 +13,16 @@ export function horizontalOverflow(capture: Capture): Hit[] {
   const report = (index: number, hit: Omit<Hit, 'element' | 'locations'>, locations = fragments[index]!) => {
     reported.add(index);
     hits.push({ element: elements[index]!, locations, ...hit });
+  };
+
+  const offSheet = (i: number) => {
+    const { ownText, replaced, rect, visible } = elements[i]!;
+    return visible && fragments[i]!.length === 0 && (ownText || replaced) && rect.left * scale >= sheetWidth - 1;
+  };
+  /** Undoes the positioning of this element, and of others in its group only if they are off the sheet too. */
+  const backInFlow = (index: number): CssRule[] => {
+    const onPaper = printing(capture);
+    return [{ selector: selectorFor(capture, index, (i) => offSheet(i) || !onPaper.has(i)), declarations: { position: 'static' } }];
   };
 
   elements.forEach((element, i) => {
@@ -38,7 +48,7 @@ export function horizontalOverflow(capture: Capture): Hit[] {
         fix: contain(element),
         advice: 'Cap the width when printing.',
       });
-    } else if (fragments[i]!.length === 0 && (element.ownText || element.replaced) && element.rect.left * scale >= sheetWidth - 1) {
+    } else if (offSheet(i)) {
       const place = { page: 1, x: edge - 6, y: printable.y, width: 6, height: printable.height };
       report(
         i,
@@ -46,7 +56,7 @@ export function horizontalOverflow(capture: Capture): Hit[] {
           severity: 'error',
           message: 'Never reaches the paper',
           evidence: `Starts ${Math.round(element.rect.left)}px from the left of a ${Math.round(sheetWidth)}px wide sheet.`,
-          fix: element.position === 'absolute' ? [{ selector: element.group, declarations: { position: 'static' } }] : contain(element),
+          fix: element.position === 'absolute' ? backInFlow(i) : contain(element),
           advice: 'Bring the element back into the flow when printing.',
         },
         [place],
