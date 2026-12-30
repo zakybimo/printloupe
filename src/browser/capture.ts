@@ -1,4 +1,4 @@
-import type { Browser, Page } from 'playwright-core';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { UserError } from '../core/errors.js';
 import type { Target } from '../core/target.js';
 import type { Box, Fragment, PageSetup, SheetInfo } from '../core/types.js';
@@ -13,73 +13,102 @@ export interface CaptureRequest {
   target: Target;
   setup: PageSetup;
   patchCss: string;
+  /** Milliseconds for the whole capture. */
+  deadline?: number;
 }
 
 const VIEWPORT = { width: 1280, height: 900 };
 const LOAD_TIMEOUT = 30_000;
+/** Long enough for a book, and an end for pages that never finish. */
+const DEADLINE = 120_000;
 const ELEMENT_LIMIT = 20_000;
 const BOX_COLOR = 0xfe01fd;
 const RULER_COLOR = 0xfd02fe;
 const PX_TO_PT = 0.75;
+const MM_TO_PT = 72 / 25.4;
 
-export async function capture({ browser, engine, target, setup, patchCss }: CaptureRequest): Promise<Capture> {
+export async function capture(request: CaptureRequest): Promise<Capture> {
+  const { browser, target, deadline = DEADLINE } = request;
   const context = await browser.newContext({ viewport: VIEWPORT, bypassCSP: true });
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, fail) => {
+    const message = `${target.shown} was not done after ${deadline / 1000} seconds. A script on the page may never stop.`;
+    timer = setTimeout(() => fail(new UserError(message)), deadline);
+  });
   try {
-    const page = await context.newPage();
-    const files = new Set<string>();
-    page.on('request', (request) => {
-      if (request.url().startsWith('file:')) files.add(request.url());
-    });
-    await load(page, target);
-    if (patchCss) await page.evaluate(applyPatch, patchCss);
-    await page.emulateMedia({ media: 'print' });
-
-    const print = (printBackground: boolean) => printPdf(page, setup, printBackground);
-    const on = await print(true);
-    const off = await print(false);
-    const { sheets, scale } = await measureSheets(page, engine, print, on);
-
-    const [first] = sheets;
-    await page.setViewportSize({
-      width: Math.max(1, Math.round(first!.printable.width / PX_TO_PT)),
-      height: Math.max(1, Math.round(first!.printable.height / PX_TO_PT)),
-    });
-    const { elements, shared, overflow, total } = await page.evaluate(collectFacts, ELEMENT_LIMIT);
-    await page.setViewportSize(VIEWPORT);
-    await page.evaluate(paintProbe);
-    const probe = engine.fills(await print(true));
-
-    const shrunk = scale < 0.995 && overflow > 1;
-    const notices: string[] = [];
-    if (probe.length !== sheets.length) {
-      notices.push('A script on the page changed its layout while it was being measured, so finding positions are approximate.');
-    }
-    if (Math.abs(first!.printable.x - setup.marginMm * (72 / 25.4)) > 3) {
-      notices.push('The page sets its own @page margin, so the margins option has no effect.');
-    }
-    if (scale < 0.995 && !shrunk) {
-      notices.push('The page sets its own @page size, so Chromium scaled it to fit the chosen sheet.');
-    }
-    if (total > ELEMENT_LIMIT) {
-      notices.push(`The page has ${total} elements. Only the first ${ELEMENT_LIMIT} were audited.`);
-    }
-
-    return {
-      setup,
-      pdf: { on, off },
-      sheets,
-      scale: shrunk ? scale : 1,
-      shrunk,
-      elements,
-      shared: new Map(shared),
-      fragments: toFragments(probe, elements.length),
-      ...rasterCache(engine, { on, off }),
-      notices,
-      files: [...files],
-    };
+    return await Promise.race([measure(context, request), late]);
   } finally {
+    clearTimeout(timer);
     await context.close();
   }
+}
+
+async function measure(context: BrowserContext, { engine, target, setup, patchCss }: CaptureRequest): Promise<Capture> {
+  const page = await context.newPage();
+  const files = new Set<string>();
+  page.on('request', (request) => {
+    if (request.url().startsWith('file:')) files.add(request.url());
+  });
+  await load(page, target);
+  if (patchCss) await page.evaluate(applyPatch, patchCss);
+  await page.emulateMedia({ media: 'print' });
+
+  const print = (printBackground: boolean) => printPdf(page, setup, printBackground);
+  const on = await print(true);
+  const off = await print(false);
+  const { sheets, scale } = await measureSheets(page, engine, print, on);
+
+  const [first] = sheets;
+  // A page of another size is scaled or centred on the sheet, which moves the margins as well.
+  const movedMargins = marginsDiffer(first!, setup);
+  const ownSize = movedMargins && (await setsPageSize(page, engine, first!));
+  await page.setViewportSize({
+    width: Math.max(1, Math.round(first!.printable.width / PX_TO_PT)),
+    height: Math.max(1, Math.round(first!.printable.height / PX_TO_PT)),
+  });
+  const { elements, shared, overflow, total } = await page.evaluate(collectFacts, ELEMENT_LIMIT);
+  await page.setViewportSize(VIEWPORT);
+  await page.evaluate(paintProbe);
+  const probe = engine.fills(await print(true));
+
+  const shrunk = scale < 0.995 && overflow > 1;
+  const notices: string[] = [];
+  if (probe.length !== sheets.length) {
+    notices.push('A script on the page changed its layout while it was being measured, so finding positions are approximate.');
+  }
+  if (ownSize) {
+    notices.push('The page sets its own @page size, so Chromium fitted that page onto the chosen sheet.');
+  } else if (movedMargins) {
+    notices.push('The page sets its own @page margin, so the margins option has no effect.');
+  }
+  if (total > ELEMENT_LIMIT) {
+    notices.push(`The page has ${total} elements. Only the first ${ELEMENT_LIMIT} were audited.`);
+  }
+
+  return {
+    setup,
+    pdf: { on, off },
+    sheets,
+    scale: shrunk ? scale : 1,
+    shrunk,
+    elements,
+    shared: new Map(shared),
+    fragments: toFragments(probe, elements.length),
+    ...rasterCache(engine, { on, off }),
+    notices,
+    files: [...files],
+  };
+}
+
+async function setsPageSize(page: Page, engine: PdfEngine, { widthPt, heightPt }: SheetInfo): Promise<boolean> {
+  const pdf = await page.pdf({ width: `${widthPt / 72}in`, height: `${heightPt / 72}in`, preferCSSPageSize: true });
+  const { width, height } = engine.pageSizes(pdf)[0]!;
+  return Math.abs(width - widthPt) > 3 || Math.abs(height - heightPt) > 3;
+}
+
+function marginsDiffer({ printable, widthPt, heightPt }: SheetInfo, { marginMm }: PageSetup): boolean {
+  const { x, y, width, height } = printable;
+  return [x, y, widthPt - x - width, heightPt - y - height].some((margin) => Math.abs(margin - marginMm * MM_TO_PT) > 3);
 }
 
 async function load(page: Page, target: Target): Promise<void> {

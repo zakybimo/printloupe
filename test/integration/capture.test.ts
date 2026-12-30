@@ -53,6 +53,34 @@ test('measures the box when the page sets its own @page margin, and says so', as
   expect(result.notices).toEqual(['The page sets its own @page margin, so the margins option has no effect.']);
 });
 
+test('notices an @page margin on any side, and only when it differs', async () => {
+  const notices = async (css: string) => (await captureHtml(`<style>@page{${css}}</style><p>x</p>`)).notices;
+  const margin = 'The page sets its own @page margin, so the margins option has no effect.';
+  expect(await notices('margin:40mm 10mm')).toEqual([margin]);
+  expect(await notices('margin:10mm 10mm 30mm')).toEqual([margin]);
+  expect(await notices('margin:10mm 30mm 10mm 10mm')).toEqual([margin]);
+  expect(await notices('margin:10mm')).toEqual([]);
+  expect(await notices('size:210mm 297mm')).toEqual([]);
+  const size = 'The page sets its own @page size, so Chromium fitted that page onto the chosen sheet.';
+  for (const css of ['size:A5', 'size:A3', 'size:letter']) expect([css, await notices(css)]).toEqual([css, [size]]);
+});
+
+test('content that shrinks the page neither causes nor hides the margin notice', async () => {
+  const wide = '<div style="width:900px">x</div>';
+  expect((await captureHtml(wide)).notices).toEqual([]);
+  expect((await captureHtml(`<style>@page{margin:40mm 10mm}</style>${wide}`)).notices).toHaveLength(1);
+});
+
+test.each([
+  ['after loading', 'onload = () => setTimeout(() => { for (;;); })'],
+  ['when it is printed', 'onbeforeprint = () => { for (;;); }'],
+])('a script that never stops %s ends in a clear error', async (_, script) => {
+  const url = `data:text/html,${encodeURIComponent(`<p>x</p><script>${script}</script>`)}`;
+  const target = { url, label: 'busy', shown: 'busy.html', file: null };
+  const work = capture({ browser: browser(), engine: engine(), target, setup: resolveSetup({ paper: 'a4' }), patchCss: '', deadline: 3000 });
+  await expect(work).rejects.toThrow('busy.html was not done after 3 seconds. A script on the page may never stop.');
+}, 15_000);
+
 test('reports the scale when wide content shrinks the document', async () => {
   const result = await captureHtml('<div style="width:900px;height:20px">x</div>');
   expect(result.scale).toBeGreaterThan(0.7);
