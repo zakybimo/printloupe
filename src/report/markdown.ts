@@ -2,16 +2,21 @@ import type { CheckResult, Finding } from '../core/types.js';
 import { countSuffix, describePatch, describeSetup, everyFinding, plural } from './shared.js';
 
 const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ');
+/** A code span with a longer fence than any run of backticks inside it. */
+const code = (text: string) => {
+  const fence = '`'.repeat(1 + Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length)));
+  return `${fence}${text}${fence}`;
+};
 
 export function markdownReport(result: CheckResult): string {
   const { error, warn } = result.summary;
-  const lines = [`## Print check: ${plural(error, 'error')}, ${plural(warn, 'warning')}`, '', `\`${result.target}\` in ${result.browser}`, ''];
+  const lines = [`## Print check: ${plural(error, 'error')}, ${plural(warn, 'warning')}`, '', `${code(result.target)} in ${result.browser}`, ''];
   const table = (findings: Finding[]) => [
     '| Severity | Rule | Problem | Selector | Page |',
     '| --- | --- | --- | --- | --- |',
     ...findings.map((finding) => {
       const pages = [...new Set(finding.locations.map(({ page }) => page))].join(', ');
-      return `| ${finding.severity} | \`${finding.rule}\` | ${cell(finding.message)}${countSuffix(finding)} | \`${cell(finding.selector)}\` | ${pages} |`;
+      return `| ${finding.severity} | \`${finding.rule}\` | ${cell(finding.message)}${countSuffix(finding)} | ${code(cell(finding.selector))} | ${pages} |`;
     }),
     '',
   ];
@@ -21,7 +26,7 @@ export function markdownReport(result: CheckResult): string {
   }
   if (result.crossPaper.length > 0) lines.push('### Across papers', '', ...table(result.crossPaper));
   if (result.patch && everyFinding(result).length > 0) {
-    lines.push(describePatch(result)!, '', '<details><summary>Print patch</summary>', '', '```css', result.patch.css.trimEnd(), '```', '', '</details>', '');
+    lines.push(describePatch(result, code)!, '', '<details><summary>Print patch</summary>', '', '```css', result.patch.css.trimEnd(), '```', '', '</details>', '');
   }
   return lines.join('\n');
 }

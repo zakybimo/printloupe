@@ -78,6 +78,26 @@ test('a patch that pushes a heading onto a page break fixes that too', async () 
   expect(result.patch!.remaining).toEqual([]);
 });
 
+test('a problem that only the patch causes is reported as introduced', async () => {
+  const rows = `<tr><td>${'word '.repeat(60)}</td></tr>`.repeat(40);
+  const { patch } = await check(`<div class="wrap" style="overflow:auto"><table class="t" style="white-space:nowrap">${rows}</table></div>`);
+  expect(patch!.remaining).toEqual(['missing-thead-repeat:.t']);
+  expect(patch!.introduced.map((f) => [f.id, f.fix])).toEqual([['missing-thead-repeat:.t', null]]);
+});
+
+test('hiding leaked chrome keeps the content next to it', async () => {
+  const { patch } = await check('<aside class="card toc" style="position:sticky;top:0">Contents</aside><div class="card">TOTAL</div>');
+  expect(patch).toMatchObject({ remaining: [], introduced: [], hidden: [] });
+});
+
+test('content that disappears because of the patch is reported', async () => {
+  const layout = '<style>.page{display:flex}.main{flex:1;container-type:inline-size}@container (min-width:600px){.total{display:none}}</style>';
+  const body = `${layout}<div class="page"><nav class="side" style="width:300px">Menu</nav><div class="main"><p class="total">TOTAL 900</p><p>x</p></div></div>`;
+  const { patch } = await check(body);
+  expect(patch!.css).toContain('.side');
+  expect(patch!.hidden).toEqual([{ paper: 'a4', selector: '.total', text: 'TOTAL 900' }]);
+});
+
 test('a patch built from chosen fixes leaves the other findings alone', async () => {
   const target = await page('<nav class="n">Menu</nav><main class="m" style="min-height:100vh;border:1px solid">x</main>');
   const request = { papers: ['a4' as const] };

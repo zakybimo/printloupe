@@ -13,7 +13,8 @@ export function everyFinding(result: CheckResult): Finding[] {
   return [...result.papers.flatMap(({ findings }) => findings), ...result.crossPaper];
 }
 
-export function describePatch(result: CheckResult): string | null {
+/** Says what the patch achieved when it was printed. `code` formats selectors for the report at hand. */
+export function describePatch(result: CheckResult, code = (selector: string) => selector): string | null {
   const { patch } = result;
   if (!patch) return null;
   const ids = [...new Set(everyFinding(result).map(({ id }) => id))];
@@ -21,6 +22,14 @@ export function describePatch(result: CheckResult): string | null {
   const changes = patch.pages
     .filter(({ before, after }) => before !== after)
     .map(({ paper, before, after }) => `${PAPERS[paper].label}: ${before} to ${plural(after, 'page')}`);
-  const amount = cleared === ids.length ? 'all of them' : `${cleared} of ${ids.length}`;
-  return `The generated patch clears ${amount}${changes.length > 0 ? ` (${changes.join(', ')})` : ''}.`;
+  const { introduced, hidden } = patch;
+  const clean = cleared === ids.length && introduced.length === 0 && hidden.length === 0;
+  const sentences = [`The generated patch clears ${clean ? 'all of them' : `${cleared} of ${ids.length}`}${changes.length > 0 ? ` (${changes.join(', ')})` : ''}.`];
+  if (introduced.length > 0) {
+    sentences.push(`It adds ${plural(introduced.length, 'new problem')}: ${some(introduced.map(({ rule, selector }) => `${rule} on ${code(selector)}`))}.`);
+  }
+  if (hidden.length > 0) sentences.push(`It also hides content that printed before: ${some([...new Set(hidden.map(({ selector }) => code(selector)))])}.`);
+  return sentences.join(' ');
 }
+
+const some = (names: string[]) => (names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names).join(', ');

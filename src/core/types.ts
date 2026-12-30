@@ -80,12 +80,22 @@ export interface Inspection {
   notices: string[];
 }
 
+export interface HiddenContent {
+  paper: PaperName;
+  selector: string;
+  text: string;
+}
+
 export interface PatchResult {
   css: string;
   /** Problems the first version of the patch caused by moving content, already handled in `css`. */
   followUps: Finding[];
   /** Finding ids still reported after rendering with the patch. */
   remaining: string[];
+  /** Problems that only exist with the patch. */
+  introduced: Finding[];
+  /** Content that printed without the patch and is missing with it. */
+  hidden: HiddenContent[];
   pages: { paper: PaperName; before: number; after: number }[];
 }
 

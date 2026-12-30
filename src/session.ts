@@ -8,9 +8,10 @@ import { defaultSearch, findBrowser } from './browser/detect.js';
 import { UserError } from './core/errors.js';
 import { resolveSetup } from './core/paper.js';
 import type { Target } from './core/target.js';
-import type { CheckResult, Finding, Inspection, MarginName, Orientation, PaperName } from './core/types.js';
+import type { CheckResult, Finding, HiddenContent, Inspection, MarginName, Orientation, PaperName } from './core/types.js';
 import { buildPatch } from './patch.js';
 import { PdfEngine } from './pdf/pdfium.js';
+import { hiddenContent } from './verify.js';
 import { VERSION } from './version.js';
 
 export interface AuditRequest {
@@ -84,6 +85,8 @@ export class Session {
         css,
         followUps,
         remaining: [...new Set(allFindings(after).map(({ id }) => id))],
+        introduced: introducedBy(findings, after),
+        hidden: hiddenBy(before, after),
         pages: before.renders.map(({ inspection }, i) => ({
           paper: inspection.setup.paper,
           before: inspection.sheets.length,
@@ -128,6 +131,16 @@ export class Session {
 
 export function allFindings({ renders, crossPaper }: Audit): Finding[] {
   return [...renders.flatMap(({ inspection }) => inspection.findings), ...crossPaper];
+}
+
+/** Content that prints in the first audit and is missing from the second. */
+export function hiddenBy(before: Audit, after: Audit): HiddenContent[] {
+  return before.renders.flatMap(({ capture: original }, i) => hiddenContent(original, after.renders[i]!.capture));
+}
+
+function introducedBy(findings: Finding[], after: Audit): Finding[] {
+  const known = new Set(findings.map(({ id }) => id));
+  return allFindings(after).filter(({ id }) => !known.has(id) && known.add(id));
 }
 
 function summarize(findings: Finding[]): CheckResult['summary'] {
