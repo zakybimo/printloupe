@@ -238,6 +238,17 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+test('no step is lost when j is pressed faster than the screen repaints', async ({ page, demo }) => {
+  await open(page, demo);
+  await page.evaluate(async () => {
+    for (let press = 0; press < 3; press++) {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+      await new Promise((done) => setTimeout(done));
+    }
+  });
+  await expect(page.locator('.finding').nth(2)).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('names the document in the tab and announces results and copying', async ({ page, demo, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page, demo);

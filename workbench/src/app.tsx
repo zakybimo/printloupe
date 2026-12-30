@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Preview, View, WorkbenchState } from '../../src/core/api.js';
 import type { MarginName, Orientation, PaperName } from '../../src/core/types.js';
 import { fetchPreview, fetchState, fetchView, pdfUrl, refresh, toQuery, type Choices } from './api.js';
@@ -95,7 +95,8 @@ export function App() {
     setChoices((now) => now && { ...now, ...patch });
   };
 
-  useEffect(() => {
+  // A layout effect, because a plain one runs after the repaint and fast key presses would see old state.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement).matches('select, input:not([type=checkbox], [type=radio])')) return;
       const step = event.key === 'j' ? 1 : event.key === 'k' ? -1 : 0;
