@@ -19,7 +19,7 @@ export function darkInkBomb(capture: Capture): { hits: Hit[]; surfaces: Set<numb
 
   const sheetArea = sheets[0]!.widthPt * sheets[0]!.heightPt;
   const coverage = (i: number) => (i < 2 ? 1 : Math.max(0, ...fragments[i]!.map((f) => f.width * f.height)) / sheetArea);
-  const darkSurface = (i: number, share: number) => elements[i]!.visible && isDark(elements[i]!.background) && coverage(i) >= share;
+  const darkSurface = (i: number, share: number) => elements[i]!.visible && isDark(elements[i]!.surface) && coverage(i) >= share;
 
   const worst = heavy.reduce((a, b) => (b.ratio > a.ratio ? b : a));
   const hits = elements.flatMap((element, i): Hit[] => {

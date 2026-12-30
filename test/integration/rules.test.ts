@@ -125,6 +125,14 @@ describe('split-element', () => {
     expect(findings(await captureHtml(html), 'split-element')[0]).toMatchObject({ severity: 'error', selector: '.signature-block' });
   });
 
+  test('rows and figures that fill most of a page are left alone, like cards', async () => {
+    const figure = (px: number) => `${reset}${spacer(PAGE - 200)}<figure class="chart" style="margin:0;height:${px}px">x</figure>`;
+    expect(findings(await captureHtml(figure(800)), 'split-element')).toEqual([]);
+    expect(findings(await captureHtml(figure(500)), 'split-element').map((f) => f.selector)).toEqual(['.chart']);
+    const row = `${reset}${spacer(PAGE - 200)}<table class="t"><tr><td>${'line<br>'.repeat(40)}</td></tr></table>`;
+    expect(findings(await captureHtml(row), 'split-element')).toEqual([]);
+  });
+
   test('a panel taller than a page has to split', async () => {
     const html = `${reset}<div class="panel" style="border:1px solid">${'<p>line</p>'.repeat(80)}</div>`;
     expect(findings(await captureHtml(html), 'split-element')).toEqual([]);
@@ -239,6 +247,12 @@ describe('fixed-chrome-leak', () => {
     expect(all.map((f) => [f.selector, f.count])).toEqual([['.buy', 2]]);
   });
 
+  test('a fixed button is interactive itself, a fixed footer line is not', async () => {
+    const html = '<p>x</p><button class="chat" style="position:fixed;bottom:0;right:0">Chat</button><div class="foot" style="position:fixed;bottom:0;left:0">Acme Ltd</div>';
+    const all = findings(await captureHtml(html), 'fixed-chrome-leak');
+    expect(all.map((f) => [f.selector, f.severity, f.fix !== null])).toEqual([['.chat', 'warn', true], ['.foot', 'info', false]]);
+  });
+
   test('chrome hidden for print and sticky table headers are quiet', async () => {
     const html = '<style>@media print{nav{display:none}}</style><nav>Menu</nav><table><thead><tr><th style="position:sticky;top:0">A</th></tr></thead></table>';
     expect(findings(await captureHtml(html), 'fixed-chrome-leak')).toEqual([]);
@@ -255,6 +269,23 @@ describe('dark-ink-bomb', () => {
       { selector: 'body', declarations: { background: '#fff', color: '#111' } },
       { selector: '.muted', declarations: { color: '#111' } },
     ]);
+  });
+
+  test('a dark gradient is found and cleared like a dark colour', async () => {
+    const html = '<style>body{background:linear-gradient(#0b1020,rgb(20 30 60));color:#e6e9f2}</style><p>One</p>';
+    const result = await captureHtml(html);
+    const [finding, ...rest] = findings(result, 'dark-ink-bomb');
+    expect(rest).toEqual([]);
+    expect(finding).toMatchObject({ selector: 'body', fix: [{ selector: 'body', declarations: { background: '#fff', color: '#111' } }] });
+    expect(findings(result, 'background-loss')).toEqual([]);
+  });
+
+  test('a light gradient and a see-through shade are not dark surfaces', async () => {
+    const block = 'height:500px;background:#111';
+    for (const image of ['linear-gradient(#fff,#eef)', 'linear-gradient(transparent,rgb(0 0 0 / .4))']) {
+      const html = `<main class="page" style="background-image:${image}"><div class="art" style="${block}"></div></main>`;
+      expect(findings(await captureHtml(html), 'dark-ink-bomb').map((f) => f.selector)).toEqual(['.art']);
+    }
   });
 
   test('a dark banner is not an ink bomb', async () => {

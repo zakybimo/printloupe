@@ -2,7 +2,7 @@ import type { Capture } from '../browser/captured.js';
 import { hasAncestor, points, type Hit } from './model.js';
 
 const NAMES = { row: 'Table row', figure: 'Figure', block: 'Summary block', card: 'Card' };
-/** Boxes that fill most of a page are layout, not a unit worth moving to the next sheet. */
+/** Anything that fills most of a page is layout. Moving it would leave a large gap. */
 const LARGEST_UNIT = 0.6;
 
 export function splitElement({ elements, fragments, sheets }: Capture): Hit[] {
@@ -16,7 +16,7 @@ export function splitElement({ elements, fragments, sheets }: Capture): Hit[] {
     const parts = fragments[i]!.filter((f) => f.height > 1);
     if (parts.length < 2) return;
     const height = parts.reduce((sum, f) => sum + f.height, 0);
-    if (height > pageHeight * (role === 'card' || role === 'block' ? LARGEST_UNIT : 1)) return;
+    if (height > pageHeight * LARGEST_UNIT) return;
     if (hasAncestor(elements, i, (up) => reported.has(up))) return;
     reported.add(i);
 

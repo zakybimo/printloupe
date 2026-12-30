@@ -42,13 +42,13 @@ If the probe PDF has a different page count from the real one, a script reacted 
 | --- | --- | --- |
 | `trailing-blank-page` | error | Last page has no ink outside repeated fixed elements, or its content covers 5% or less of the printable height |
 | `horizontal-overflow` | error, or warn when Chromium shrinks to fit | Fragment past the printable right edge, element missing from the PDF, clipped scroll container, or scale below 100% |
-| `split-element` | error for rows, figures and signature blocks; warn for cards | Fragments on two pages although the element takes up at most 60% of one |
+| `split-element` | error for rows, figures and signature blocks; warn for cards | Fragments on two pages although the element takes up at most 60% of one, whatever its kind |
 | `orphan-heading` | warn | Heading's last fragment is on an earlier page than the next content |
 | `missing-thead-repeat` | warn | Body rows on a page where no header fragment was painted |
 | `background-loss` | warn | Pixels under the element change between the two PDFs |
 | `fixed-chrome-leak` | warn, or info for a fixed element that covers nothing and is not interactive | Fixed, sticky, navigation or button elements painted in the PDF, with overlaps counted |
 | `paper-size-parity` | warn from one page to several, otherwise info | A4 and Letter page counts |
-| `dark-ink-bomb` | warn | 35% or more of a page's pixels are dark and an element's CSS background is the cause |
+| `dark-ink-bomb` | warn | 35% or more of a page's pixels are dark and an element's background colour or gradient is the cause |
 
 Findings are grouped by rule and selector, with one location per fragment.
 
@@ -58,11 +58,12 @@ Findings are grouped by rule and selector, with one location per fragment.
 - **PDF engine:** `@embedpdf/pdfium` (MIT). It is Chrome's PDF engine compiled to WebAssembly, has no native build step, and exposes page objects as well as rasterising. MuPDF is AGPL. pdf.js needs a native canvas.
 - **Runtime dependencies:** those two only. Arguments use `node:util`, watching uses `node:fs`, PNG encoding uses `node:zlib`.
 - **Papers:** A4, Letter, Legal, and an 80 x 200 mm slice for thermal rolls, which ignores landscape.
-- **Margins:** none 0, narrow 5 mm, default 10 mm, wide 25 mm. If `@page` overrides them the result says so.
+- **Margins:** none 0, narrow 5 mm, default 10 mm, wide 25 mm. If `@page` overrides them on any side, or sets a page size of its own, the result says so.
 - **Exit codes:** 0 pass, 1 findings at or above `--fail-on` (default `error`), 2 usage or runtime failure.
 - **Server:** binds to `127.0.0.1`, rejects foreign `Host` headers and requests from other sites, and never accepts a target from a request. A link from another site may still open the workbench page.
 - **Sandbox:** Chromium keeps its sandbox, which Playwright turns off by default. `--no-sandbox` or `PRINTLOUPE_NO_SANDBOX=1` gives it up for containers.
 - **Reports get shared:** they name the target without credentials and without local folders, and terminal output drops control codes that came from the page.
+- **Deadline:** one capture may take 120 seconds. After that the run ends with an error, so a script that never stops cannot hang CI.
 - **Watch:** watches the local files Chromium actually requested, not a glob.
 - **Layout:** `tsc` builds the Node side and Vite builds a Preact workbench into `dist/workbench`.
 

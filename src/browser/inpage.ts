@@ -33,6 +33,8 @@ export interface ElementFacts {
   spill: number;
   color: Rgba;
   background: Rgba;
+  /** What the background looks like as one colour: the mean of an opaque gradient, or else the background colour. */
+  surface: Rgba;
   backgroundImage: boolean;
   keepsBackground: boolean;
   breakInside: string;
@@ -44,6 +46,8 @@ export interface ElementFacts {
   stretched: boolean;
   role: 'row' | 'figure' | 'block' | 'card' | 'heading' | null;
   chrome: 'fixed' | 'sticky' | 'nav' | 'control' | null;
+  /** A link, a form control or navigation. */
+  interactive: boolean;
 }
 
 export function applyPatch(css: string): void {
@@ -107,6 +111,13 @@ export function collectFacts(limit: number): PageFacts {
       colors.set(value, rgba);
     }
     return rgba;
+  };
+
+  const surfaceOf = ({ backgroundColor, backgroundImage }: CSSStyleDeclaration): Rgba => {
+    const gradients = backgroundImage.replace(/url\((?:"[^"]*"|[^)]*)\)/g, '');
+    const stops = (gradients.match(/(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)/g) ?? []).map(parseColor);
+    const mean = [0, 1, 2, 3].map((channel) => stops.reduce((sum, stop) => sum + stop[channel]!, 0) / stops.length) as Rgba;
+    return mean[3] > 0.5 ? mean : parseColor(backgroundColor);
   };
 
   // A form field named "id" or "children" hides the form's own property, so read it from the prototype.
@@ -262,6 +273,7 @@ export function collectFacts(limit: number): PageFacts {
       spill: style.overflowX === 'visible' && !style.display.startsWith('inline') ? Math.max(0, element.scrollWidth - element.clientWidth) : 0,
       color: parseColor(style.color),
       background: parseColor(style.backgroundColor),
+      surface: surfaceOf(style),
       backgroundImage: style.backgroundImage !== 'none',
       keepsBackground: style.printColorAdjust === 'exact',
       breakInside: style.breakInside,
@@ -272,6 +284,7 @@ export function collectFacts(limit: number): PageFacts {
       stretched,
       role,
       chrome,
+      interactive: element.matches('a, button, input, select, textarea, summary, nav, [role="button"], [role="link"], [role="navigation"]'),
     });
   }
   const shared = [...new Set(elements.filter(({ alone }) => !alone).map(({ group }) => group))].map(
