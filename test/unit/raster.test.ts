@@ -57,3 +57,23 @@ test('a backdrop leaves out what other elements cover, unless they cover everyth
   expect(backdrop(page, { x: 0, y: 0, width: 20, height: 20 }, [{ x: 8, y: 0, width: 12, height: 20 }])).toEqual([10, 20, 30]);
   expect(backdrop(page, { x: 2, y: 2, width: 3, height: 3 }, [{ x: 0, y: 0, width: 20, height: 20 }])).toEqual([200, 0, 0]);
 });
+
+test('a large box is sampled, so that deeply nested ones do not take minutes', () => {
+  const page = canvas(595, 842, [0, 0, 595, 842, 0x0a141e]);
+  let reads = 0;
+  const data = new Proxy(page.data, { get: (bytes, key) => (reads++, Reflect.get(bytes, key)) });
+  expect(backdrop({ ...page, data }, { x: 0, y: 0, width: 595, height: 842 }, [])).toEqual([10, 20, 30]);
+  expect(reads).toBeLessThan(150_000);
+});
+
+test('sampling never misses the only strip that is not covered', () => {
+  const page = canvas(595, 842, [0, 0, 595, 842, 0xffffff], [0, 401, 595, 1, 0x0a141e]);
+  const holes = [{ x: 0, y: 0, width: 595, height: 401 }, { x: 0, y: 402, width: 595, height: 440 }];
+  expect(backdrop(page, { x: 0, y: 0, width: 595, height: 842 }, holes)).toEqual([10, 20, 30]);
+});
+
+test('overlapping holes are left out, in whatever order they come', () => {
+  const page = canvas(20, 20, [18, 0, 2, 20, 0x0a141e]);
+  const holes = [{ x: 10, y: 0, width: 4, height: 20 }, { x: 0, y: 0, width: 18, height: 20 }, { x: 2, y: 0, width: 3, height: 20 }];
+  expect(backdrop(page, { x: 0, y: 0, width: 20, height: 20 }, holes)).toEqual([10, 20, 30]);
+});

@@ -2,7 +2,7 @@ import { chromium, type Browser } from 'playwright-core';
 import { audit } from './audit/index.js';
 import { SEVERITIES } from './audit/model.js';
 import { paperSizeParity } from './audit/paper-size-parity.js';
-import { capture } from './browser/capture.js';
+import { capture, DEADLINE } from './browser/capture.js';
 import type { Capture } from './browser/captured.js';
 import { defaultSearch, findBrowser } from './browser/detect.js';
 import { UserError } from './core/errors.js';
@@ -142,8 +142,12 @@ export function allFindings({ renders, crossPaper }: Audit): Finding[] {
 }
 
 /** What the second audit no longer shows, or no longer shows readably, on any paper. */
-export function lossesBetween(before: Audit, after: Audit): Losses {
-  const all = before.renders.map(({ capture: original }, i) => losses(original, after.renders[i]!.capture));
+export function lossesBetween(before: Audit, after: Audit, deadline = DEADLINE): Losses {
+  const end = performance.now() + deadline;
+  const inTime = () => {
+    if (performance.now() >= end) throw new UserError(`The patch was not checked after ${deadline / 1000} seconds. The page may nest too many elements.`);
+  };
+  const all = before.renders.map(({ capture: original }, i) => losses(original, after.renders[i]!.capture, inTime));
   return { hidden: all.flatMap(({ hidden }) => hidden), unreadable: all.flatMap(({ unreadable }) => unreadable) };
 }
 

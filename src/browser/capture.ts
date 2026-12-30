@@ -20,7 +20,7 @@ export interface CaptureRequest {
 const VIEWPORT = { width: 1280, height: 900 };
 const LOAD_TIMEOUT = 30_000;
 /** Long enough for a book, and an end for pages that never finish. */
-const DEADLINE = 120_000;
+export const DEADLINE = 120_000;
 const ELEMENT_LIMIT = 20_000;
 const BOX_COLOR = 0xfe01fd;
 const RULER_COLOR = 0xfd02fe;

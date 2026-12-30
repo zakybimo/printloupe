@@ -14,8 +14,8 @@ export interface Losses {
   unreadable: LostContent[];
 }
 
-/** What a patch cost the reader. Interface elements the audit asked to hide do not count. */
-export function losses(before: Capture, after: Capture): Losses {
+/** What a patch cost the reader. Interface elements the audit asked to hide do not count. `inTime` throws when it takes too long. */
+export function losses(before: Capture, after: Capture, inTime: () => void): Losses {
   const leaking = leakingChrome(before);
   // Both renders load the page afresh, and a script may have built it differently the second time.
   const aligned = before.elements.length === after.elements.length && before.elements.every(({ tag }, i) => tag === after.elements[i]!.tag);
@@ -25,6 +25,7 @@ export function losses(before: Capture, after: Capture): Losses {
   const unreadable = new Map<string, LostContent>();
 
   before.elements.forEach((element, i) => {
+    inTime();
     if (!isPrinted(before, i)) return;
     const twin = counterpart(i);
     if (twin < 0) {

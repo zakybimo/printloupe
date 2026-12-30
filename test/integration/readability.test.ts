@@ -130,3 +130,9 @@ test('a badge that fades between colours keeps its light text, and prints in its
   expect([colorOf('Report'), colorOf('Paid')]).toEqual([INK, WHITE]);
   expect(patch).toMatchObject({ remaining: [], hidden: [], unreadable: [] });
 });
+
+test('checking what a patch costs has a deadline too', async () => {
+  const audit = await session.audit(await save('<p>One</p><p>Two</p>'), { papers: ['a4'] });
+  expect(() => lossesBetween(audit, audit, 0)).toThrow('The patch was not checked after 0 seconds. The page may nest too many elements.');
+  expect(lossesBetween(audit, audit)).toEqual({ hidden: [], unreadable: [] });
+});

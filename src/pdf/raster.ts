@@ -9,6 +9,8 @@ export interface Raster {
 
 const NOTICEABLE = 24;
 const DARK_LUMA = 70;
+/** A sample of this size settles which colour is the most common. */
+const ENOUGH_PIXELS = 20_000;
 
 /** Rows that hold anything other than the page's own background colour, or null for an empty page. */
 export function contentExtent(raster: Raster, ignore: Box[] = []): { top: number; bottom: number } | null {
@@ -58,18 +60,25 @@ export function changedRatio(a: Raster, b: Raster, box: Box): number {
 }
 
 /** The colour behind an element: the most common one in its box, without the holes unless they cover all of it. */
-export function backdrop({ width, height, data }: Raster, box: Box, holes: Box[]): [number, number, number] {
-  const visible = tally();
-  const all = tally();
-  for (let y = Math.max(0, Math.floor(box.y)); y < Math.min(height, Math.ceil(box.y + box.height)); y++) {
-    const covered = holes.filter((hole) => y >= Math.floor(hole.y) && y < Math.ceil(hole.y + hole.height));
-    for (let x = Math.max(0, Math.floor(box.x)); x < Math.min(width, Math.ceil(box.x + box.width)); x++) {
-      const i = (y * width + x) * 4;
-      all.add(data, i);
-      if (!covered.some((hole) => x >= Math.floor(hole.x) && x < Math.ceil(hole.x + hole.width))) visible.add(data, i);
+export function backdrop(raster: Raster, box: Box, holes: Box[]): [number, number, number] {
+  const step = Math.max(1, Math.floor(Math.sqrt((box.width * box.height) / ENOUGH_PIXELS)));
+  const sampled = commonestAround(raster, box, holes, step) ?? (step > 1 ? commonestAround(raster, box, holes, 1) : null);
+  return sampled ?? commonestAround(raster, box, [], step) ?? [255, 255, 255];
+}
+
+/** Looks at every pixel, or at one in so many rows and columns. Null when the holes cover all of them. */
+function commonestAround({ width, height, data }: Raster, box: Box, holes: Box[], step: number): [number, number, number] | null {
+  const colors = tally();
+  const right = Math.min(width, Math.ceil(box.x + box.width));
+  for (let y = Math.max(0, Math.floor(box.y)); y < Math.min(height, Math.ceil(box.y + box.height)); y += step) {
+    const covered = holes.filter((hole) => y >= Math.floor(hole.y) && y < Math.ceil(hole.y + hole.height)).sort((a, b) => a.x - b.x);
+    let next = 0;
+    for (let x = Math.max(0, Math.floor(box.x)); x < right; x += step) {
+      while (next < covered.length && x >= Math.ceil(covered[next]!.x + covered[next]!.width)) next++;
+      if (next === covered.length || x < Math.floor(covered[next]!.x)) colors.add(data, (y * width + x) * 4);
     }
   }
-  return visible.commonest() ?? all.commonest() ?? [255, 255, 255];
+  return colors.commonest();
 }
 
 function distance(data: Uint8Array, i: number, r: number, g: number, b: number): number {
