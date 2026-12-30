@@ -221,6 +221,8 @@ describe('orphan-heading', () => {
     ['on an empty element after it', '<h1>Annual report</h1><div style="break-after:page"></div><p>Text</p>'],
     ['before an empty element after it', '<h1>Annual report</h1><div style="page-break-before:always"></div><p>Text</p>'],
     ['before the content', '<h1>Annual report</h1><section style="break-before:page"><p>Text</p></section>'],
+    ['by a page name on the cover', '<section style="page:cover"><h1>Annual report</h1></section><p>Text</p>'],
+    ['by a page name on the content', '<h1>Annual report</h1><section style="page:body"><p>Text</p></section>'],
   ])('a page break asked for %s is a cover page, not an orphan', async (_, body) => {
     const result = await captureHtml(`${reset}${body}`);
     expect(result.sheets).toHaveLength(2);
@@ -234,6 +236,11 @@ describe('orphan-heading', () => {
 
   test('a break that comes after the content does not excuse the heading', async () => {
     const html = `${reset}${spacer(PAGE - 30)}<section style="break-after:page"><h2>Payment</h2><p>Due in 30 days</p></section><p>Next</p>`;
+    expect(findings(await captureHtml(html), 'orphan-heading')).toHaveLength(1);
+  });
+
+  test('a page name that the heading shares with its content does not excuse it', async () => {
+    const html = `${reset}<section style="page:chapter">${spacer(PAGE - 30)}<h2>Payment</h2><p>Due in 30 days</p></section>`;
     expect(findings(await captureHtml(html), 'orphan-heading')).toHaveLength(1);
   });
 

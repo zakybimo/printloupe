@@ -47,6 +47,8 @@ export interface ElementFacts {
   breakInside: string;
   breakAfter: string;
   breakBefore: string;
+  /** The named page it is printed on, or an empty string. Chromium breaks the page where this changes. */
+  pageName: string;
   paddingBottom: number;
   nowrap: boolean;
   /** Taller than its content because of height or min-height. */
@@ -326,6 +328,7 @@ export function collectFacts(limit: number): PageFacts {
       breakInside: style.breakInside,
       breakAfter: style.breakAfter,
       breakBefore: style.breakBefore,
+      pageName: style.getPropertyValue('page') === 'auto' ? (up?.pageName ?? '') : style.getPropertyValue('page'),
       paddingBottom: Number.parseFloat(style.paddingBottom) || 0,
       nowrap: style.textWrapMode === 'nowrap',
       stretched,

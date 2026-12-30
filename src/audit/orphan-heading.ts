@@ -31,6 +31,7 @@ export function orphanHeading(capture: Capture): Hit[] {
 
 /** The author ended the page between a heading and what follows it, as after a cover. */
 function forcedBreakBetween(elements: ElementFacts[], heading: number, next: number): boolean {
+  if (elements[heading]!.pageName !== elements[next]!.pageName) return true;
   return elements.some(({ breakBefore, breakAfter, rect }, k) => {
     if (k > next || rect.width === 0) return false;
     if (k > heading && isForcedBreak(breakBefore)) return true;
