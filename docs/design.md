@@ -27,7 +27,7 @@ A spike against Chromium 160 confirmed approach 3 and found four behaviours the 
 
 One fresh browser page per paper configuration:
 
-1. Load the target with transitions switched off, and move animations that end to their last frame. For a preview, append the patch as the last stylesheet.
+1. Load the target with transitions switched off, move animations that end to their last frame, and remove those that never end. For a preview, append the patch as the last stylesheet.
 2. Print with background graphics on, then off. These two PDFs are what the user sees and downloads.
 3. Print the sentinels to learn the printable box and scale.
 4. Set the viewport to the printable size under print media and record facts about every element.

@@ -16,7 +16,7 @@ type Declarations = CssRule['declarations'];
 /** What changes in the colours of the page. */
 interface Repaint {
   elements: Map<number, Declarations>;
-  /** For form values, generated content and SVG labels, by their path. */
+  /** For generated content and SVG labels, by their path. Form values follow their element. */
   drawn: Map<number, Map<string, Declarations>>;
 }
 

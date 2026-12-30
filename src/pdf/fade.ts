@@ -16,7 +16,7 @@ export interface PictureTraits {
   sameShape: boolean;
   /** Text that is checked by its colour instead. */
   labels: Box[];
-  /** The first sheet inside its margins. The background of the page ends there. */
+  /** The part of the first print inside the margins of its sheet. The background of the page ends there. */
   printable: Box;
 }
 
@@ -101,7 +101,7 @@ function runs(marks: Int32Array, length: number, lines: number, step: number): {
   return { start, end };
 }
 
-/** WCAG contrast of two opaque colours, with their luminance remembered. */
+/** WCAG contrast of two opaque colours, with the slow part worked out once for each channel value. */
 function contrasts(): (a: number, b: number) => number {
   const channels = Float64Array.from({ length: 256 }, (_, value) => (value <= 10 ? value / 3294.6 : ((value / 255 + 0.055) / 1.055) ** 2.4));
   const luminance = (color: number) => 0.2126 * channels[color >> 16]! + 0.7152 * channels[(color >> 8) & 255]! + 0.0722 * channels[color & 255]!;
