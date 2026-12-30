@@ -1,6 +1,6 @@
 import type { Capture } from '../browser/captured.js';
 import type { Box } from '../core/types.js';
-import { hasAncestor, isContent, plural, selectorFor, type Hit } from './model.js';
+import { hasAncestor, isContent, plural, printing, selectorFor, type Hit } from './model.js';
 
 interface Leak {
   index: number;
@@ -14,7 +14,8 @@ export function fixedChromeLeak(capture: Capture): Hit[] {
   const leaks = findLeaks(capture);
   const leaking = harmful(leaks);
   // Hiding is only safe when nothing the reader needs matches the selector.
-  const mayHide = (i: number) => leaking.has(i) || !elements[i]!.visible || fragments[i]!.length === 0 || hasAncestor(elements, i, (up) => leaking.has(up));
+  const onPaper = printing(capture);
+  const mayHide = (i: number) => leaking.has(i) || !onPaper.has(i) || hasAncestor(elements, i, (up) => leaking.has(up));
 
   return leaks.map(({ index, covered, harmless }): Hit => {
     const element = elements[index]!;

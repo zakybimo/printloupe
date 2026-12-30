@@ -283,6 +283,13 @@ describe('fixed-chrome-leak', () => {
     expect(findings(await captureHtml(html), 'fixed-chrome-leak').map((f) => f.selector)).toEqual(['body > div:nth-of-type(1)']);
   });
 
+  test('a container without a height of its own is not empty', async () => {
+    const html = '<div class="bar" style="position:sticky;top:0">Menu</div><p>x</p><div class="bar"><div style="float:left">TOTAL 900 EUR</div></div>';
+    const [finding, ...rest] = findings(await captureHtml(html), 'fixed-chrome-leak');
+    expect(rest).toEqual([]);
+    expect(finding!.fix).toEqual([{ selector: 'body > div:nth-of-type(1)', declarations: { display: 'none' } }]);
+  });
+
   test('buttons that all leak share one finding', async () => {
     const all = findings(await captureHtml('<button class="buy">Buy</button><p>x</p><button class="buy">Sell</button>'), 'fixed-chrome-leak');
     expect(all.map((f) => [f.selector, f.count])).toEqual([['.buy', 2]]);
