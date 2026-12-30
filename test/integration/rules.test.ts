@@ -100,6 +100,26 @@ describe('horizontal-overflow', () => {
     expect(finding!.fix).toEqual([{ selector: '.wrap > span:nth-of-type(2)', declarations: { position: 'static' } }]);
   });
 
+  test('an element parked off the left edge on purpose stays there', async () => {
+    const html = `${reset}<style>.note{position:absolute;top:20px;left:3000px}.skip{left:-9999px}</style><p>x</p><a class="note skip" href="#x">Skip to content</a><div class="note">Off</div>`;
+    const [finding] = findings(await captureHtml(html), 'horizontal-overflow');
+    expect(finding!.fix).toEqual([{ selector: 'div.note', declarations: { position: 'static' } }]);
+  });
+
+  test('siblings that have no box do not make the fix more specific', async () => {
+    const html = `${reset}<p>x</p><div class="note" style="position:absolute;left:3000px">Off</div><div class="note" style="display:none">Closed</div>`;
+    const [finding] = findings(await captureHtml(html), 'horizontal-overflow');
+    expect(finding!.fix).toEqual([{ selector: '.note', declarations: { position: 'static' } }]);
+  });
+
+  test('only the container whose content is cut off stops scrolling', async () => {
+    const box = (width: number) => `<div class="box" style="overflow:auto;height:40px"><div style="width:${width}px">x</div></div>`;
+    const [finding] = findings(await captureHtml(`${reset}<main class="all">${box(1400)}${box(100)}</main>`), 'horizontal-overflow');
+    expect(finding!.fix![0]).toEqual({ selector: '.all > div:nth-of-type(1)', declarations: { overflow: 'visible' } });
+    const [both] = findings(await captureHtml(`${reset}<main class="all">${box(1400)}${box(1400)}</main>`), 'horizontal-overflow');
+    expect(both!.fix![0]!.selector).toBe('.box');
+  });
+
   test('content that makes Chromium shrink the page is a warning with the measured scale', async () => {
     const [finding, ...rest] = findings(await captureHtml(`${reset}<div class="wide" style="width:900px"><p>x</p></div>`), 'horizontal-overflow');
     expect(rest).toEqual([]);

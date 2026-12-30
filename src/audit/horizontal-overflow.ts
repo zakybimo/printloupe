@@ -1,7 +1,7 @@
 import type { Capture } from '../browser/captured.js';
 import type { ElementFacts } from '../browser/inpage.js';
 import type { CssRule } from '../core/types.js';
-import { hasAncestor, percent, points, printing, selectorFor, type Hit } from './model.js';
+import { hasAncestor, percent, points, selectorFor, type Hit } from './model.js';
 
 export function horizontalOverflow(capture: Capture): Hit[] {
   const { elements, fragments, sheets, scale, shrunk } = capture;
@@ -19,11 +19,11 @@ export function horizontalOverflow(capture: Capture): Hit[] {
     const { ownText, replaced, rect, visible } = elements[i]!;
     return visible && fragments[i]!.length === 0 && (ownText || replaced) && rect.left * scale >= sheetWidth - 1;
   };
+  const boxless = (i: number) => elements[i]!.rect.width === 0 && elements[i]!.rect.height === 0;
   /** Undoes the positioning of this element, and of others in its group only if they are off the sheet too. */
-  const backInFlow = (index: number): CssRule[] => {
-    const onPaper = printing(capture);
-    return [{ selector: selectorFor(capture, index, (i) => offSheet(i) || !onPaper.has(i)), declarations: { position: 'static' } }];
-  };
+  const backInFlow = (index: number): CssRule[] => [
+    { selector: selectorFor(capture, index, (i) => offSheet(i) || boxless(i)), declarations: { position: 'static' } },
+  ];
 
   elements.forEach((element, i) => {
     if (!element.visible || i < 2) return;
@@ -32,7 +32,7 @@ export function horizontalOverflow(capture: Capture): Hit[] {
         severity: 'error',
         message: 'Paper cannot scroll, so part of this is cut off',
         evidence: `${Math.round(element.scrollCut)}px of content is hidden inside this scroll container.`,
-        fix: unscroll(elements, i),
+        fix: unscroll(elements, i, selectorFor(capture, i, (match) => elements[match]!.scrollCut > 1 || boxless(match))),
         advice: 'Let the container show its full width when printing, and let its content wrap.',
       });
       return;
@@ -98,9 +98,9 @@ function contain(element: ElementFacts): CssRule[] {
   return [{ selector: element.group, declarations }];
 }
 
-function unscroll(elements: ElementFacts[], index: number): CssRule[] {
+function unscroll(elements: ElementFacts[], index: number, selector: string): CssRule[] {
   const container = elements[index]!;
-  const rules: CssRule[] = [{ selector: container.group, declarations: { overflow: 'visible' } }];
+  const rules: CssRule[] = [{ selector, declarations: { overflow: 'visible' } }];
   if (container.nowrap) Object.assign(rules[0]!.declarations, { 'white-space': 'normal', 'overflow-wrap': 'break-word' });
   const wide = elements.find((element, i) => element.rect.width > container.rect.width + 1 && hasAncestor(elements, i, (up) => up === index));
   return wide ? [...rules, ...contain(wide)] : rules;
