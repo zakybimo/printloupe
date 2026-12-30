@@ -42,7 +42,7 @@ export function describePatch(result: CheckResult, code = (selector: string) => 
   }
   const places = (content: LostContent[]) => some([...new Set(content.map(({ selector }) => code(selector)))]);
   if (hidden.length > 0) sentences.push(`It also hides content that printed before: ${places(hidden)}.`);
-  if (unreadable.length > 0) sentences.push(`It also makes text hard to read: ${places(unreadable)}.`);
+  if (unreadable.length > 0) sentences.push(`It also makes text or graphics hard to read: ${places(unreadable)}.`);
   return sentences.join(' ');
 }
 

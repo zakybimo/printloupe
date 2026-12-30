@@ -97,7 +97,7 @@ export interface PatchResult {
   introduced: Finding[];
   /** Content that printed without the patch and is missing with it. */
   hidden: LostContent[];
-  /** Text that the patch leaves in a colour too close to its background. */
+  /** Text and graphics that the patch leaves in a colour too close to their background. */
   unreadable: LostContent[];
   pages: { paper: PaperName; before: number; after: number }[];
 }

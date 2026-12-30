@@ -32,6 +32,6 @@ export interface Preview extends View {
   enabled: string[];
   /** Content that prints without the patch and is missing with it. */
   hidden: LostContent[];
-  /** Text that is hard to read with it. */
+  /** Text and graphics that are hard to read with it. */
   unreadable: LostContent[];
 }

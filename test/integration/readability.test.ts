@@ -103,7 +103,7 @@ test('a patch that leaves white text on white never claims to clear everything',
   expect(patch.remaining).toEqual([]);
   expect(patch.unreadable).toEqual([{ paper: 'a4', selector: '.over', text: 'Total due: $4,200' }]);
   expect(describePatch(result)).not.toContain('all of them');
-  expect(describePatch(result)).toContain('It also makes text hard to read: .over.');
+  expect(describePatch(result)).toContain('It also makes text or graphics hard to read: .over.');
 });
 
 test.each([

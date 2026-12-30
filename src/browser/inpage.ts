@@ -2,6 +2,24 @@
 
 export type Rgba = [r: number, g: number, b: number, a: number];
 
+/** Text that is in no text node of its element: a form value, generated content, or a label in an SVG. */
+export interface DrawnText {
+  /** What to add to the selector of the element: `::before`, the way to an SVG label, or nothing for a form value. */
+  path: string;
+  text: string;
+  color: Rgba;
+  /** The CSS property that sets this colour. */
+  property: 'color' | 'fill';
+  /** Takes its colour from the element. */
+  follows: boolean;
+  /** Has a background or a shape of its own behind it. */
+  backed: boolean;
+  /** That background as one colour, where it is known. */
+  surface: Rgba;
+  /** Where a label sits, in shares of the element's box. */
+  area: { x: number; y: number; width: number; height: number } | null;
+}
+
 export interface ElementFacts {
   tag: string;
   /** Matches this element and its siblings in kind. Used for grouping and for the patch. */
@@ -25,6 +43,7 @@ export interface ElementFacts {
   visible: boolean;
   ownText: boolean;
   replaced: boolean;
+  drawn: DrawnText[];
   /** CSS pixels, laid out at the printable width. */
   rect: { left: number; right: number; width: number; height: number };
   /** Pixels hidden inside a horizontal scroll container. */
@@ -228,6 +247,71 @@ export function collectFacts(limit: number): PageFacts {
     return steps.get(element) ?? escape(safe(element).localName);
   };
 
+  const NOTHING: Rgba = [0, 0, 0, 0];
+  const drawnIn = (element: Element, style: CSSStyleDeclaration): DrawnText[] => {
+    if (style.visibility !== 'visible' || !safe(element).checkVisibility()) return [];
+    const color = parseColor(style.webkitTextFillColor);
+    const value = valueOf(element);
+    if (value !== null) return value ? [{ path: '', text: value, color, property: 'color', follows: true, backed: false, surface: NOTHING, area: null }] : [];
+    if (element instanceof SVGSVGElement) return labelsIn(element);
+    if (REPLACED.has(safe(element).tagName.toUpperCase())) return [];
+    return ['::before', '::after'].flatMap((path): DrawnText[] => {
+      const own = getComputedStyle(element, path);
+      const text = wordsIn(own.content);
+      if (!text || own.display === 'none' || own.visibility !== 'visible' || Number(own.opacity) < 0.05) return [];
+      const surface = surfaceOf(own);
+      const backed = surface[3] > 0.5 || /url\(/.test(own.backgroundImage);
+      return [{ path, text, color: parseColor(own.webkitTextFillColor), property: 'color', follows: own.webkitTextFillColor === style.webkitTextFillColor, backed, surface, area: null }];
+    });
+  };
+  /** What a form field shows, or null for anything else. A password stays a secret. */
+  const valueOf = (element: Element): string | null => {
+    if (element instanceof HTMLTextAreaElement) return element.value.trim();
+    if (element instanceof HTMLSelectElement) return element.selectedOptions[0]?.text ?? '';
+    if (!(element instanceof HTMLInputElement)) return null;
+    if (/^(?:hidden|checkbox|radio|range|color|file|image)$/.test(element.type)) return '';
+    return element.type === 'password' ? '\u2022'.repeat(element.value.length) : element.value.trim();
+  };
+  /** The words in a computed `content`, without images and without the text that stands in for them. */
+  const wordsIn = (content: string): string => {
+    if (content === 'none' || content === 'normal') return '';
+    const words = content
+      .replace(/\/\s*"(?:[^"\\]|\\.)*"\s*$/, '')
+      .replace(/(?:url|image-set|[\w-]*gradient)\((?:"[^"]*"|[^()"]|\([^()]*\))*\)/g, '')
+      .replace(/"((?:[^"\\]|\\.)*)"\s*/g, '$1');
+    return words.replace(/[\u200b\ufeff]/g, '').trim();
+  };
+  const labelsIn = (svg: SVGSVGElement): DrawnText[] => {
+    const frame = svg.getBoundingClientRect();
+    if (frame.width === 0 || frame.height === 0) return [];
+    const shapes: DOMRect[] = [];
+    return [...svg.querySelectorAll('text, tspan, textPath, rect, circle, ellipse, polygon, polyline, path, image, use, foreignObject *')].flatMap((node): DrawnText[] => {
+      const own = getComputedStyle(node);
+      const box = node.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0 || own.visibility !== 'visible' || !node.checkVisibility()) return [];
+      const property = node instanceof SVGElement ? 'fill' : 'color';
+      const fill = property === 'fill' ? own.fill : own.webkitTextFillColor;
+      const [r, g, b, a] = parseColor(fill);
+      const color: Rgba = [r, g, b, property === 'fill' ? a * Number(own.fillOpacity) : a];
+      if (property === 'color') {
+        if (surfaceOf(own)[3] > 0.5) shapes.push(box);
+      } else if (!/^(?:text|tspan|textPath)$/.test(node.localName)) {
+        if (color[3] > 0.5 || /^url/.test(fill) || /^(?:image|use)$/.test(node.localName)) shapes.push(box);
+        return [];
+      }
+      const text = ownWords(node);
+      if (!text) return [];
+      let path = '';
+      for (let step: Element = node; step !== svg; step = step.parentElement!) path = ` > ${stepOf(step)}${path}`;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      const backed = shapes.some((shape) => x > shape.left && x < shape.right && y > shape.top && y < shape.bottom);
+      const area = { x: (box.x - frame.x) / frame.width, y: (box.y - frame.y) / frame.height, width: box.width / frame.width, height: box.height / frame.height };
+      return [{ path, text, color, property, follows: fill === getComputedStyle(svg).color, backed, surface: NOTHING, area }];
+    });
+  };
+  const ownWords = (node: Element): string =>
+    [...node.childNodes].map((child) => (child.nodeType === Node.TEXT_NODE ? child.nodeValue! : '')).join('').replace(/\s+/g, ' ').trim();
+
   let total = 0;
   const walk = (parent: ParentNode) => {
     for (const child of parent.children) {
@@ -314,6 +398,7 @@ export function collectFacts(limit: number): PageFacts {
       visible: style.visibility === 'visible' && !transparentWithin[index] && rect.width > 0 && rect.height > 0 && node.checkVisibility(),
       ownText: [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.nodeValue!.trim() !== ''),
       replaced: REPLACED.has(node.tagName.toUpperCase()),
+      drawn: transparentWithin[index] ? [] : drawnIn(element, style),
       rect: { left: rect.left, right: rect.right, width: rect.width, height: rect.height },
       scrollCut: scrolls ? Math.max(0, node.scrollWidth - node.clientWidth) : 0,
       spill: style.overflowX === 'visible' && !style.display.startsWith('inline') ? Math.max(0, node.scrollWidth - node.clientWidth) : 0,
@@ -357,6 +442,19 @@ export function collectFacts(limit: number): PageFacts {
       for (const parent of parents) safe(parent).style.setProperty('color', 'rgb(1, 2, 3)', 'important');
       for (const i of asked) elements[i]!.inheritsColor = getComputedStyle(found[i]!).color === 'rgb(1, 2, 3)';
       parents.forEach((parent, k) => (saved[k] === null ? safe(parent).removeAttribute('style') : safe(parent).setAttribute('style', saved[k]!)));
+    }
+    for (const [i, { drawn }] of elements.entries()) {
+      const node = safe(found[i]!) as HTMLElement | SVGSVGElement;
+      const unsureText = drawn.filter(({ path, follows }) => path && follows);
+      if (unsureText.length === 0) continue;
+      const saved = node.getAttribute('style');
+      node.style.setProperty('color', 'rgb(1, 2, 3)', 'important');
+      for (const text of unsureText) {
+        const own = text.path.startsWith('::') ? getComputedStyle(found[i]!, text.path) : getComputedStyle(node.querySelector(`:scope${text.path}`)!);
+        text.follows = own[text.property] === 'rgb(1, 2, 3)';
+      }
+      if (saved === null) node.removeAttribute('style');
+      else node.setAttribute('style', saved);
     }
   }
 }

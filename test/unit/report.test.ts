@@ -72,7 +72,7 @@ describe('a patch that is not a clean win says so', () => {
   test('text that became hard to read is named', () => {
     const text = terminalReport(result([finding()], { patch: { ...base, unreadable: hidden } }), { color: false });
     expect(text).not.toContain('all of them');
-    expect(text).toContain('It also makes text hard to read: .total.');
+    expect(text).toContain('It also makes text or graphics hard to read: .total.');
   });
 
   test('markdown and HTML carry the same warning, with selectors escaped', async () => {
