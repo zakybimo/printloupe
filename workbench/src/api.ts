@@ -8,19 +8,13 @@ export interface Choices {
   margins: MarginName;
 }
 
-export const fetchState = () => get<WorkbenchState>('/api/state');
+export const fetchState = () => request<WorkbenchState>('/api/state');
 
-export const fetchView = (choices: Choices, signal: AbortSignal) => get<View>(`/api/view?${toQuery(choices)}`, signal);
+export const fetchView = (choices: Choices, signal: AbortSignal) => request<View>(`/api/view?${toQuery(choices)}`, { signal });
 
-/** Renders with the whole patch, or with only the given fixes. */
-export function fetchPreview(choices: Choices, only: string[] | null, signal: AbortSignal) {
-  const query = toQuery(choices);
-  if (only) {
-    query.set('only', '1');
-    for (const id of only) query.append('fix', id);
-  }
-  return get<Preview>(`/api/preview?${query}`, signal);
-}
+/** Renders with the patch, minus the given fixes. */
+export const fetchPreview = (choices: Choices, without: string[], signal: AbortSignal) =>
+  request<Preview>(`/api/preview?${toQuery(choices)}`, { method: 'POST', body: JSON.stringify({ without }), signal });
 
 export const refresh = () => fetch('/api/refresh', { method: 'POST' });
 
@@ -33,8 +27,8 @@ export function toQuery({ doc, papers, orientation, margins }: Choices): URLSear
   return new URLSearchParams({ doc, papers: papers.join(','), orientation, margins });
 }
 
-async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(path, signal ? { signal } : {});
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(path, options);
   const body = (await response.json()) as T & { error?: string };
   if (!response.ok) throw new Error(body.error ?? `The server answered ${response.status}.`);
   return body;

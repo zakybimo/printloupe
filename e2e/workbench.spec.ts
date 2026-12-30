@@ -85,9 +85,7 @@ test('turning background graphics off removes the badge colour', async ({ page, 
 
 test('compare puts A4 next to Letter and shows where they part', async ({ page, demo }) => {
   await open(page, demo, 'Resume');
-  await expect(page.getByText('No print problems found')).toBeVisible();
-  await page.getByRole('radio', { name: 'A4 and Letter' }).check({ force: true });
-  await ready(page);
+  await expect(page.getByRole('radio', { name: 'A4 and Letter' })).toBeChecked();
   await expect(page.getByRole('heading', { name: 'A4, 1 page' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'US Letter, 2 pages' })).toBeVisible();
   await expect(page.getByText('A4 has no page 2')).toBeVisible();
@@ -98,6 +96,18 @@ test('compare puts A4 next to Letter and shows where they part', async ({ page, 
   await expect(numbers).toHaveCount(2);
   const [one, two] = await Promise.all([numbers.first().boundingBox(), numbers.last().boundingBox()]);
   expect(Math.abs(one!.x - two!.x)).toBeGreaterThanOrEqual(one!.width);
+});
+
+test('each sample opens on the papers that show its problem, unless you picked others', async ({ page, demo }) => {
+  await open(page, demo, 'Resume');
+  await page.getByRole('radio', { name: 'Invoice' }).check({ force: true });
+  await expect(page.getByRole('radio', { name: 'A4', exact: true })).toBeChecked();
+  await page.getByRole('radio', { name: 'US Legal' }).check({ force: true });
+  await page.getByRole('radio', { name: 'Resume' }).check({ force: true });
+  await expect(page.getByRole('radio', { name: 'US Legal' })).toBeChecked();
+  await ready(page);
+  await page.getByRole('radio', { name: 'A4', exact: true }).check({ force: true });
+  await expect(page.getByText('No print problems found')).toBeVisible();
 });
 
 test('findings and markers select each other', async ({ page, demo }) => {
@@ -351,6 +361,60 @@ test.describe('a local file', () => {
     await expect(sheets(page)).toHaveCount(2);
     await cli.stop();
     await expect(page.getByRole('alert')).toContainText('printloupe has stopped');
+  });
+
+  test('names each paper on its download', async ({ page }) => {
+    const folder = await mkdtemp(join(tmpdir(), 'printloupe-papers-'));
+    await writeFile(join(folder, 'a.html'), page1);
+    const cli = await startCli(['inspect', join(folder, 'a.html'), '--paper', 'letter,legal']);
+    await open(page, cli.url);
+    await expect(page.getByRole('link')).toHaveText(['Download US Letter PDF', 'Download US Legal PDF']);
+    await cli.stop();
+  });
+
+  test('is shown again, with working sheets, after printloupe restarts', async ({ page }) => {
+    const folder = await mkdtemp(join(tmpdir(), 'printloupe-restart-'));
+    const file = join(folder, 'a.html');
+    await writeFile(file, page1);
+    const first = await startCli(['inspect', file]);
+    await open(page, first.url);
+    await expect(sheets(page)).toHaveCount(1);
+    const before = await sheets(page).getAttribute('src');
+    await first.stop();
+    await expect(page.getByRole('alert')).toContainText('printloupe has stopped');
+    const second = await startCli(['inspect', file], { port: Number(new URL(first.url).port) });
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(sheets(page)).not.toHaveAttribute('src', before!);
+    await page.getByRole('checkbox', { name: 'Background graphics', exact: true }).uncheck();
+    await expect.poll(() => sheets(page).evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth)).toBeGreaterThan(0);
+    await second.stop();
+  });
+
+  test('renders again when its sheets have been dropped by the server', async ({ page }) => {
+    const folder = await mkdtemp(join(tmpdir(), 'printloupe-expired-'));
+    await writeFile(join(folder, 'a.html'), page1);
+    const cli = await startCli(['inspect', join(folder, 'a.html')]);
+    let expired = 0;
+    await page.route('**/api/render/**', (route) => (expired++ === 0 ? route.fulfill({ status: 404, json: { error: 'Expired.' } }) : route.continue()));
+    await open(page, cli.url);
+    await expect.poll(() => sheets(page).evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth)).toBeGreaterThan(0);
+    await cli.stop();
+  });
+
+  test('says when the patch hides something that should print', async ({ page }) => {
+    const folder = await mkdtemp(join(tmpdir(), 'printloupe-hidden-'));
+    const css = '.page{display:flex}.main{flex:1;container-type:inline-size}@container (min-width:600px){.total{display:none}}';
+    const body = '<div class="page"><nav class="side" style="width:300px">Menu</nav><div class="main"><p class="total">TOTAL 900</p><p>x</p></div></div>';
+    await writeFile(join(folder, 'a.html'), `<!doctype html><html lang="en"><title>t</title><style>${css}</style>${body}`);
+    const cli = await startCli(['inspect', join(folder, 'a.html')]);
+    await open(page, cli.url);
+    const patch = page.getByRole('region', { name: 'Print patch' });
+    await expect(patch.getByRole('alert')).toContainText('This patch hides content that printed before: .total');
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await patch.getByRole('checkbox', { name: /Navigation is printed/ }).uncheck();
+    await ready(page);
+    await expect(patch.getByRole('alert')).toHaveCount(0);
+    await cli.stop();
   });
 
   test('that cannot be loaded shows the reason and recovers', async ({ page }) => {

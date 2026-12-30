@@ -1,20 +1,24 @@
 import { randomBytes } from 'node:crypto';
 import type { Preview, View } from '../core/api.js';
 import type { Target } from '../core/target.js';
-import type { Finding } from '../core/types.js';
+import type { Finding, PaperName } from '../core/types.js';
 import { buildPatch } from '../patch.js';
-import { allFindings, type Audit, type AuditRequest, type Session, type Solution } from '../session.js';
+import { allFindings, hiddenBy, type Audit, type AuditRequest, type Session } from '../session.js';
 
 export interface WorkbenchDocument {
   slug: string;
   title: string;
   summary: string;
+  /** The papers it opens on, if not the ones asked for on the command line. */
+  papers?: PaperName[];
   target: Target;
 }
 
 interface Stored {
   document: WorkbenchDocument;
   audit: Audit;
+  /** Drops the cached result that refers to these sheets. */
+  forget?: () => void;
 }
 
 const KEPT_RENDERS = 24;
@@ -45,24 +49,25 @@ export class Views {
     return (await this.base(document, request)).view;
   }
 
-  async preview(document: WorkbenchDocument, request: AuditRequest, only: string[] | null): Promise<Preview> {
+  /** Renders with every fix except the ones left out. */
+  async preview(document: WorkbenchDocument, request: AuditRequest, without: string[]): Promise<Preview> {
     const { audit, view } = await this.base(document, request);
     const findings = allFindings(audit);
     const solution = await this.once(['solve', document.slug, request], async () => {
       const solved = await this.session.solve(document.target, request, findings);
-      return solved && { ...solved, view: this.store(document, solved.after) };
+      return solved && { css: solved.css, followUps: solved.followUps, hidden: hiddenBy(audit, solved.after), view: this.store(document, solved.after) };
     });
-    const fixes = fixable(findings, solution);
-    const every = fixes.map(({ id }) => id);
-    const enabled = only ? every.filter((id) => only.includes(id)) : every;
-    if (enabled.length === 0) return { ...view, css: '', fixes, enabled };
-    if (solution && enabled.length === every.length) return { ...solution.view, css: solution.css, fixes, enabled };
+    const fixes = fixable([...findings, ...(solution?.followUps ?? [])]);
+    const enabled = fixes.map(({ id }) => id).filter((id) => !without.includes(id));
+    if (enabled.length === 0) return { ...view, css: '', fixes, enabled, hidden: [] };
+    if (solution && enabled.length === fixes.length) return { ...solution.view, css: solution.css, fixes, enabled, hidden: solution.hidden };
 
     const css = buildPatch(fixes, enabled);
-    const chosen = await this.once(['patch', document.slug, request, css], async () => ({
-      view: this.store(document, await this.session.audit(document.target, request, css)),
-    }));
-    return { ...chosen.view, css, fixes, enabled };
+    const chosen = await this.once(['patch', document.slug, request, css], async () => {
+      const after = await this.session.audit(document.target, request, css);
+      return { hidden: hiddenBy(audit, after), view: this.store(document, after) };
+    });
+    return { ...chosen.view, css, fixes, enabled, hidden: chosen.hidden };
   }
 
   private base(document: WorkbenchDocument, request: AuditRequest): Promise<{ audit: Audit; view: View }> {
@@ -84,7 +89,13 @@ export class Views {
     }
     const result = work();
     pending.set(name, result);
-    result.catch(() => pending.delete(name));
+    const forget = () => {
+      if (pending.get(name) === result) pending.delete(name);
+    };
+    result.then((value) => {
+      const stored = value && this.renders.get(value.view.id);
+      if (stored) stored.forget = forget;
+    }, forget);
     return result;
   }
 
@@ -99,14 +110,18 @@ export class Views {
   private store(document: WorkbenchDocument, audit: Audit): View {
     const id = `${this.prefix}-${++this.counter}`;
     this.renders.set(id, { document, audit });
-    if (this.renders.size > this.kept) this.renders.delete(this.renders.keys().next().value!);
+    if (this.renders.size > this.kept) {
+      const [oldest, { forget }] = this.renders.entries().next().value!;
+      this.renders.delete(oldest);
+      forget?.();
+    }
     return { id, papers: audit.renders.map(({ inspection }) => inspection), crossPaper: audit.crossPaper };
   }
 }
 
-function fixable(findings: Finding[], solution: Solution | null): Finding[] {
+function fixable(findings: Finding[]): Finding[] {
   const unique = new Map<string, Finding>();
-  for (const finding of [...findings, ...(solution?.followUps ?? [])]) {
+  for (const finding of findings) {
     if (finding.fix && !unique.has(finding.id)) unique.set(finding.id, finding);
   }
   return [...unique.values()];

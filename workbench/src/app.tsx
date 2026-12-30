@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Preview, View, WorkbenchState } from '../../src/core/api.js';
+import { PAPERS } from '../../src/core/paper.js';
 import type { MarginName, Orientation, PaperName } from '../../src/core/types.js';
 import { fetchPreview, fetchState, fetchView, pdfUrl, refresh, toQuery, type Choices } from './api.js';
 import { mergeFindings } from './findings.js';
@@ -23,6 +24,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(true);
   const [revision, setRevision] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [backgrounds, setBackgrounds] = useState(true);
   const [markers, setMarkers] = useState(true);
   const [loupe, setLoupe] = useState(false);
@@ -33,19 +35,33 @@ export function App() {
   const [theme, setTheme] = useState(currentTheme);
   const [shortcuts, setShortcuts] = useState(shortcutsEnabled);
   const stage = useRef<HTMLElement>(null);
+  const missing = useRef<string | null>(null);
 
-  useEffect(() => {
+  const load = () =>
     fetchState().then(
       (loaded) => {
         setState(loaded);
-        setChoices(restoreChoices(loaded));
+        setChoices((now) => (now && loaded.documents.some(({ slug }) => slug === now.doc) ? now : restoreChoices(loaded)));
+        setRevision((n) => n + 1);
       },
       (reason: Error) => setError(reason.message),
     );
+
+  useEffect(() => {
+    let lost = false;
+    load();
     const events = new EventSource('/api/events');
     events.addEventListener('reload', () => setRevision((n) => n + 1));
-    events.addEventListener('open', () => setConnected(true));
-    events.addEventListener('error', () => setConnected(false));
+    events.addEventListener('open', () => {
+      setConnected(true);
+      // A new server process does not know the sheets on screen.
+      if (lost) load();
+      lost = false;
+    });
+    events.addEventListener('error', () => {
+      setConnected(false);
+      lost = true;
+    });
     return () => events.close();
   }, []);
 
@@ -63,11 +79,7 @@ export function App() {
         setBusy(false);
       }
       const hasFix = mergeFindings(nextView, null).some(({ fix }) => fix);
-      let nextPreview = hasFix ? await fetchPreview(choices, null, abort.signal) : null;
-      if (nextPreview && skipped.length > 0) {
-        const only = nextPreview.fixes.map(({ id }) => id).filter((id) => !skipped.includes(id));
-        nextPreview = await fetchPreview(choices, only, abort.signal);
-      }
+      const nextPreview = hasFix ? await fetchPreview(choices, skipped, abort.signal) : null;
       setView(nextView);
       setPreview(nextPreview);
       setBusy(false);
@@ -77,7 +89,7 @@ export function App() {
       setBusy(false);
     });
     return () => abort.abort();
-  }, [choices, skipped, revision]);
+  }, [choices, skipped, revision, attempt]);
 
   const shown = previewing && preview ? preview : view;
   const findings = useMemo(() => (view ? mergeFindings(view, previewing ? preview : null) : []), [view, preview, previewing]);
@@ -95,6 +107,18 @@ export function App() {
     }
     setBusy(true);
     setChoices((now) => now && { ...now, ...patch });
+  };
+  const openSample = (doc: string) => {
+    const papersOf = (name: string) => state!.documents.find(({ slug }) => slug === name)!.papers;
+    // Papers the user picked stay. Otherwise each sample opens on the ones that show its problem.
+    const untouched = String(choices!.papers) === String(papersOf(choices!.doc));
+    change({ doc, papers: untouched ? papersOf(doc) : choices!.papers });
+  };
+  /** The server only keeps recent renders. One new attempt per render, so a lasting failure does not loop. */
+  const renderMissing = (viewId: string) => {
+    if (!connected || missing.current === viewId) return;
+    missing.current = viewId;
+    setAttempt((n) => n + 1);
   };
 
   // A layout effect, because a plain one runs after the repaint and fast key presses would see old state.
@@ -143,7 +167,7 @@ export function App() {
             <legend class="hidden">Sample document</legend>
             {state.documents.map(({ slug, title, summary }) => (
               <label key={slug} title={summary}>
-                <input type="radio" name="doc" checked={choices.doc === slug} onChange={() => change({ doc: slug })} />
+                <input type="radio" name="doc" checked={choices.doc === slug} onChange={() => openSample(slug)} />
                 <span>{title}</span>
               </label>
             ))}
@@ -156,7 +180,7 @@ export function App() {
           {shown && choices ? (
             choices.papers.map((paper) => (
               <a key={paper} class="plain" href={pdfUrl(shown.id, paper, backgrounds)} download>
-                {choices.papers.length > 1 ? `Download ${paper === 'a4' ? 'A4' : 'Letter'} PDF` : 'Download PDF'}
+                {choices.papers.length > 1 ? `Download ${PAPERS[paper].label} PDF` : 'Download PDF'}
               </a>
             ))
           ) : null}
@@ -201,12 +225,12 @@ export function App() {
             <div class="message" role="alert">
               <h2>This page could not be rendered</h2>
               <p>{error}</p>
-              <button type="button" class="strong" onClick={() => setRevision((n) => n + 1)}>
+              <button type="button" class="strong" onClick={load}>
                 Try again
               </button>
             </div>
           ) : shown ? (
-            <Sheets view={shown} findings={findings} backgrounds={backgrounds} markers={markers} loupe={loupe} zoom={zoom} selected={selected} onSelect={select} />
+            <Sheets view={shown} findings={findings} backgrounds={backgrounds} markers={markers} loupe={loupe} zoom={zoom} selected={selected} onSelect={select} attempt={attempt} onMissing={renderMissing} />
           ) : (
             <p class="message" role="status">
               Printing the page in Chromium
@@ -252,7 +276,7 @@ export function App() {
 function restoreChoices({ documents, initial }: WorkbenchState): Choices {
   const query = new URLSearchParams(location.search);
   const doc = documents.find(({ slug }) => slug === query.get('doc'))?.slug;
-  if (!doc) return { doc: documents[0]!.slug, ...initial };
+  if (!doc) return { ...initial, doc: documents[0]!.slug, papers: documents[0]!.papers };
   return {
     doc,
     papers: (query.get('papers')?.split(',') ?? initial.papers) as PaperName[],

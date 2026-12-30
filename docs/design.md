@@ -52,6 +52,12 @@ If the probe PDF has a different page count from the real one, a script reacted 
 
 Findings are grouped by rule and selector, with one location per fragment.
 
+A fix that hides an element or undoes its layout uses a shared selector only when every match has the problem. Otherwise it names the tag with the class, or the path to that one element. Elements inside a shadow root get advice and no fix, because a page stylesheet cannot reach them.
+
+## Verifying the patch
+
+`check` and the workbench print the page again with the patch. The summary says how many findings are cleared, which problems only exist with the patch, and which content printed before and is now missing. It says "all of them" only when nothing was added or lost. Interface elements that the audit asked to hide do not count as lost.
+
 ## Decisions
 
 - **Browser:** `playwright-core`, so installing printloupe downloads no browser. Lookup order: `--browser` or `PRINTLOUPE_BROWSER`, the matching Playwright build, any other installed Playwright Chromium (newest first), Chrome, Edge. Failure lists every place checked and the command that fixes it.
@@ -64,7 +70,8 @@ Findings are grouped by rule and selector, with one location per fragment.
 - **Sandbox:** Chromium keeps its sandbox, which Playwright turns off by default. `--no-sandbox` or `PRINTLOUPE_NO_SANDBOX=1` gives it up for containers.
 - **Reports get shared:** they name the target without credentials and without local folders, and terminal output drops control codes that came from the page.
 - **Deadline:** one capture may take 120 seconds. After that the run ends with an error, so a script that never stops cannot hang CI.
-- **Watch:** watches the local files Chromium actually requested, not a glob.
+- **Watch:** watches the local files Chromium actually requested, not a glob. Files in folders that do not exist are skipped.
+- **Render cache:** the server keeps the last 24 renders. When a sheet on screen is no longer among them, or printloupe was restarted, the workbench renders the page again.
 - **Layout:** `tsc` builds the Node side and Vite builds a Preact workbench into `dist/workbench`.
 
 ## Workbench direction
@@ -78,7 +85,8 @@ Reading this as: a precision inspection tool for front-end developers, in a DevT
 - **Motion:** state changes only. Nothing loops.
 - **Theme:** light and dark, following the system until the user picks one.
 - **Shortcuts:** single letters, listed below the results with a switch to turn them off (WCAG 2.1.4). Escape and the loupe's arrow keys always work.
-- **States:** rendering, failed with retry, no findings, server disconnected.
+- **States:** rendering, failed with retry, no findings, server disconnected, patch that hides content.
+- **Samples:** each one opens on the papers that show its problem, so the resume compares A4 with US Letter. Papers the user picked stay when switching samples.
 - **Small screens:** controls wrap, then sheets, findings and patch stack in that order.
 
 ```

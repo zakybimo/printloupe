@@ -1,12 +1,12 @@
 import { useState } from 'preact/hooks';
 import type { View } from '../../src/core/api.js';
+import { PAPERS } from '../../src/core/paper.js';
 import type { Inspection, SheetInfo } from '../../src/core/types.js';
 import { imageUrl } from './api.js';
 import type { ListedFinding, Place } from './findings.js';
 import { labelShifts } from './labels.js';
 import { Lens } from './lens.js';
 
-const NAMES = { a4: 'A4', letter: 'US Letter', legal: 'US Legal', thermal: 'Thermal 80mm' };
 const PX_PER_PT = 4 / 3;
 /** Pixels per point the server is asked for. A few fixed steps keep the images cacheable. */
 const RESOLUTIONS = [1, 1.5, 2, 3, 4];
@@ -24,6 +24,9 @@ interface Props {
   zoom: number;
   selected: string | null;
   onSelect(id: string | null): void;
+  /** Counts how often the images were asked for again. */
+  attempt: number;
+  onMissing(viewId: string): void;
 }
 
 export function Sheets(props: Props) {
@@ -35,7 +38,7 @@ export function Sheets(props: Props) {
       {papers.map((inspection) => (
         <section key={inspection.setup.paper} class="paper">
           <h2>
-            {NAMES[inspection.setup.paper]}, {inspection.sheets.length} {inspection.sheets.length === 1 ? 'page' : 'pages'}
+            {PAPERS[inspection.setup.paper].label}, {inspection.sheets.length} {inspection.sheets.length === 1 ? 'page' : 'pages'}
           </h2>
           {inspection.notices.map((notice) => (
             <p key={notice} class="notice">
@@ -49,7 +52,7 @@ export function Sheets(props: Props) {
             {compare &&
               Array.from({ length: rows - inspection.sheets.length }, (_, i) => (
                 <p key={i} class="absent" style={sheetSize(inspection.sheets[0]!, props.zoom)}>
-                  {NAMES[inspection.setup.paper]} has no page {inspection.sheets.length + i + 1}
+                  {PAPERS[inspection.setup.paper].label} has no page {inspection.sheets.length + i + 1}
                 </p>
               ))}
           </div>
@@ -59,7 +62,7 @@ export function Sheets(props: Props) {
   );
 }
 
-function Sheet({ view, inspection, sheet, findings, backgrounds, markers, loupe, zoom, selected, onSelect }: Props & { inspection: Inspection; sheet: SheetInfo }) {
+function Sheet({ view, inspection, sheet, findings, backgrounds, markers, loupe, zoom, selected, onSelect, attempt, onMissing }: Props & { inspection: Inspection; sheet: SheetInfo }) {
   const { page, printable } = sheet;
   const { paper } = inspection.setup;
   const url = (scale: number) => imageUrl(view.id, paper, page, backgrounds, scale);
@@ -76,7 +79,7 @@ function Sheet({ view, inspection, sheet, findings, backgrounds, markers, loupe,
   return (
     <figure class="mount">
       <div class="sheet" style={sheetSize(sheet, zoom)}>
-        <img src={url(resolution)} width={Math.round(sheet.widthPt)} height={Math.round(sheet.heightPt)} alt={`Page ${page} as printed on ${NAMES[paper]}`} decoding="async" fetchpriority={page === 1 ? 'high' : undefined} onLoad={() => setLoaded(true)} />
+        <img key={attempt} src={url(resolution)} width={Math.round(sheet.widthPt)} height={Math.round(sheet.heightPt)} alt={`Page ${page} as printed on ${PAPERS[paper].label}`} decoding="async" fetchpriority={page === 1 ? 'high' : undefined} onLoad={() => setLoaded(true)} onError={() => onMissing(view.id)} />
         {!loaded && <p class="drawing">Drawing page {page}</p>}
         {markers && <span class="printable" style={share(printable, sheet)} />}
         {markers &&

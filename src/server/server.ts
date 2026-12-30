@@ -32,6 +32,7 @@ const HOST = '127.0.0.1';
 const FIRST_PORT = 4747;
 const PORTS_TO_TRY = 20;
 const LARGEST_SCALE = 4;
+const LARGEST_BODY = 1_000_000;
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -70,9 +71,8 @@ export async function startWorkbench(options: WorkbenchOptions): Promise<Workben
 
   async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {
     // A foreign Host header means DNS rebinding: another site trying to read local documents.
-    const origin = `http://${request.headers.host}`;
-    const { port } = server.address() as AddressInfo;
-    if (![`http://${HOST}:${port}`, `http://localhost:${port}`].includes(origin)) throw new HttpError(403, 'Unknown host.');
+    const origin = trustedOrigin(request.headers.host, (server.address() as AddressInfo).port);
+    if (!origin) throw new HttpError(403, 'Unknown host.');
     if (request.headers.origin && request.headers.origin !== origin) throw new HttpError(403, 'Requests from other sites are refused.');
 
     const url = parseAddress(request.url ?? '/', origin);
@@ -82,6 +82,10 @@ export async function startWorkbench(options: WorkbenchOptions): Promise<Workben
     if (request.method === 'POST' && url.pathname === '/api/refresh') {
       refresh();
       return sendJson(response, 200, {});
+    }
+    if (request.method === 'POST' && url.pathname === '/api/preview') {
+      const without = await readExclusions(request);
+      return sendJson(response, 200, await views.preview(findDocument(url.searchParams), auditRequest(url.searchParams), without));
     }
     if (request.method !== 'GET') throw new HttpError(405, 'Method not allowed.');
     if (!url.pathname.startsWith('/api/')) return sendStatic(response, url.pathname);
@@ -93,15 +97,13 @@ export async function startWorkbench(options: WorkbenchOptions): Promise<Workben
           version: VERSION,
           browser: session.browserName,
           watching: watcher !== null,
-          documents: documents.map(({ slug, title, summary }) => ({ slug, title, summary })),
+          documents: documents.map(({ slug, title, summary, papers = initial.papers }) => ({ slug, title, summary, papers })),
           initial,
         } satisfies WorkbenchState);
       case '/api/events':
         return subscribe(request, response);
       case '/api/view':
         return sendJson(response, 200, await views.view(findDocument(query), auditRequest(query)));
-      case '/api/preview':
-        return sendJson(response, 200, await views.preview(findDocument(query), auditRequest(query), query.has('only') ? query.getAll('fix') : null));
     }
     return sendRender(response, url);
   }
@@ -161,6 +163,30 @@ export async function startWorkbench(options: WorkbenchOptions): Promise<Workben
       return closed;
     },
   };
+}
+
+/** The origin of the workbench as the browser spells it, or null when the Host header names another site. */
+export function trustedOrigin(host: string | undefined, port: number): string | null {
+  const name = [HOST, 'localhost'].find((known) => host === `${known}:${port}` || (port === 80 && host === known));
+  return name ? new URL(`http://${name}:${port}`).origin : null;
+}
+
+/** The fixes to leave out travel in the body, because hundreds of selectors do not fit in an address. */
+async function readExclusions(request: IncomingMessage): Promise<string[]> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size <= LARGEST_BODY) chunks.push(chunk);
+  }
+  if (size > LARGEST_BODY) throw new HttpError(413, 'This request is too large.');
+  try {
+    const { without } = JSON.parse(Buffer.concat(chunks).toString()) as { without?: unknown };
+    if (Array.isArray(without) && without.every((id) => typeof id === 'string')) return without;
+  } catch {
+    // Not JSON. The answer is the same as for JSON of another shape.
+  }
+  throw new HttpError(400, 'Send the fixes to leave out as {"without": []}.');
 }
 
 function parseAddress(address: string, base: string): URL {

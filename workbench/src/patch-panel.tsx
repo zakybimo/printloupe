@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Preview, View } from '../../src/core/api.js';
-
-const NAMES = { a4: 'A4', letter: 'US Letter', legal: 'US Legal', thermal: 'Thermal 80mm' };
+import { PAPERS } from '../../src/core/paper.js';
 
 interface Props {
   base: View;
@@ -23,6 +22,8 @@ export function PatchPanel({ base, preview, previewing, onPreviewing, skipped, o
       () => setCopied('failed'),
     );
 
+  const hidden = [...new Set(preview.hidden.map(({ selector }) => selector))];
+
   return (
     <section class="patch" aria-label="Print patch">
       <h2>Print patch</h2>
@@ -33,10 +34,15 @@ export function PatchPanel({ base, preview, previewing, onPreviewing, skipped, o
       <ul class="counts">
         {base.papers.map(({ setup, sheets }, index) => (
           <li key={setup.paper}>
-            {NAMES[setup.paper]}: {sheets.length} {sheets.length === 1 ? 'page' : 'pages'} before, {preview.papers[index]?.sheets.length ?? sheets.length} after
+            {PAPERS[setup.paper].label}: {sheets.length} {sheets.length === 1 ? 'page' : 'pages'} before, {preview.papers[index]?.sheets.length ?? sheets.length} after
           </li>
         ))}
       </ul>
+      {hidden.length > 0 && (
+        <p class="loss" role="alert">
+          This patch hides content that printed before: <code>{hidden.join(', ')}</code>. Leave out the fix that causes it.
+        </p>
+      )}
       <fieldset class="fixes">
         <legend>Included fixes</legend>
         {preview.fixes.map(({ id, message, selector }) => (

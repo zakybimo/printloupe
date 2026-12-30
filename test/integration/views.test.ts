@@ -23,6 +23,12 @@ test('a cached view is rendered again once its sheets have been dropped', async 
   expect(views.find(again.id)).toBeDefined();
 });
 
+test('dropping sheets also lets go of the audit behind them', async () => {
+  const views = new Views(session, () => {}, 2);
+  for (const papers of [['a4'], ['letter'], ['legal'], ['thermal']] as const) await views.view(SAMPLES[1]!, { papers: [...papers] });
+  expect(views['pending'].size).toBe(2);
+});
+
 test('a view in use outlives older ones', async () => {
   const views = new Views(session, () => {}, 2);
   const [document] = SAMPLES;

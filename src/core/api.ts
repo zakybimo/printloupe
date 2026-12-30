@@ -1,4 +1,4 @@
-import type { Finding, Inspection, MarginName, Orientation, PaperName } from './types.js';
+import type { Finding, HiddenContent, Inspection, MarginName, Orientation, PaperName } from './types.js';
 
 /** What the workbench page and the local server say to each other. */
 
@@ -6,6 +6,8 @@ export interface DocumentInfo {
   slug: string;
   title: string;
   summary: string;
+  /** The papers it opens on. */
+  papers: PaperName[];
 }
 
 export interface WorkbenchState {
@@ -28,4 +30,6 @@ export interface Preview extends View {
   /** Everything the patch can include, with follow-ups the patch itself made necessary. */
   fixes: Finding[];
   enabled: string[];
+  /** Content that prints without the patch and is missing with it. */
+  hidden: HiddenContent[];
 }

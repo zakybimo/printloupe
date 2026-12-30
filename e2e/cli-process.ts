@@ -15,8 +15,8 @@ export function runCli(args: string[], cwd = ROOT): Promise<{ code: number | nul
 }
 
 /** Starts a serving command and resolves once it prints its URL. */
-export function startCli(args: string[], cwd = ROOT): Promise<{ url: string; stop: () => Promise<void> }> {
-  const child = spawn(process.execPath, [BIN, ...args, '--port', '0'], { cwd });
+export function startCli(args: string[], { cwd = ROOT, port = 0 } = {}): Promise<{ url: string; stop: () => Promise<void> }> {
+  const child = spawn(process.execPath, [BIN, ...args, '--port', String(port)], { cwd });
   const closed = new Promise<void>((done) => child.on('close', () => done()));
   return new Promise((resolve, reject) => {
     let text = '';

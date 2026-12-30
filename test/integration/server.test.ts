@@ -38,6 +38,7 @@ afterAll(async () => {
 });
 
 const get = (path: string) => fetch(new URL(path, bench.url));
+const preview = (path: string, body: string) => fetch(new URL(path, bench.url), { method: 'POST', body });
 const json = async <T>(path: string) => (await get(path)).json() as Promise<T>;
 const raw = (path: string, headers = {}, method = 'GET') =>
   new Promise<number>((done, fail) => {
@@ -66,17 +67,29 @@ test('a view leads to real page images and PDFs, with and without backgrounds', 
   expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
 });
 
-test('a preview renders every fix, or only the ones asked for', async () => {
-  const all = await json<Preview>('/api/preview?doc=a&papers=a4');
+test('a preview renders every fix, or all but the ones left out', async () => {
+  const without = async (...ids: string[]) => (await (await preview('/api/preview?doc=a&papers=a4', JSON.stringify({ without: ids }))).json()) as Preview;
+  const all = await without();
   expect(all.fixes.map((f) => f.id)).toEqual(['trailing-blank-page:.m', 'fixed-chrome-leak:.n']);
   expect(all.papers[0]!.findings).toEqual([]);
   expect(all.papers[0]!.sheets).toHaveLength(1);
-  const one = await json<Preview>(`/api/preview?doc=a&papers=a4&only=1&fix=${encodeURIComponent('fixed-chrome-leak:.n')}`);
+  const one = await without('trailing-blank-page:.m');
   expect(one.enabled).toEqual(['fixed-chrome-leak:.n']);
   expect(one.css).not.toContain('.m');
   expect(one.papers[0]!.sheets).toHaveLength(2);
-  const none = await json<Preview>('/api/preview?doc=a&papers=a4&only=1');
+  const none = await without('trailing-blank-page:.m', 'fixed-chrome-leak:.n');
   expect(none.css).toBe('');
+});
+
+test('hundreds of long selectors can be left out of a preview', async () => {
+  const ids = Array.from({ length: 1000 }, (_, i) => `split-element:body > div:nth-of-type(${i}) > section > article`);
+  expect((await preview('/api/preview?doc=a&papers=a4', JSON.stringify({ without: ids }))).status).toBe(200);
+});
+
+test('a preview request that makes no sense is refused', async () => {
+  for (const [body, status] of [['', 400], ['{"without":"x"}', 400], ['[1]', 400], [' '.repeat(2_000_000), 413]] as const) {
+    expect((await preview('/api/preview?doc=a&papers=a4', body)).status).toBe(status);
+  }
 });
 
 test('bad requests get a status and a sentence', async () => {
