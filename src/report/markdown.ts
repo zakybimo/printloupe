@@ -5,7 +5,8 @@ const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ')
 /** A code span with a longer fence than any run of backticks inside it. */
 const code = (text: string) => {
   const fence = '`'.repeat(1 + Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length)));
-  return `${fence}${text}${fence}`;
+  const pad = /^`|`$/.test(text) ? ' ' : '';
+  return `${fence}${pad}${text}${pad}${fence}`;
 };
 
 export function markdownReport(result: CheckResult): string {

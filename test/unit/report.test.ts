@@ -77,3 +77,8 @@ describe('a patch that is not a clean win says so', () => {
     expect(html).toContain('It adds 1 new problem: missing-thead-repeat on .t.');
   });
 });
+
+test('a selector that ends in a backtick keeps its code span closed', () => {
+  const odd = finding({ selector: '.a\\`' });
+  expect(markdownReport(result([odd]))).toContain('| `` .a\\` `` |');
+});

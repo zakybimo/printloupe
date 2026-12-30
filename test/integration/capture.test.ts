@@ -65,6 +65,13 @@ test('notices an @page margin on any side, and only when it differs', async () =
   for (const css of ['size:A5', 'size:A3', 'size:letter']) expect([css, await notices(css)]).toEqual([css, [size]]);
 });
 
+test('notices when the page turns the sheet itself', async () => {
+  const turned = 'The page sets its own @page orientation, so the chosen one has no effect.';
+  expect((await captureHtml('<style>@page{size:A4 landscape}</style><p>x</p>')).notices).toEqual([turned]);
+  expect((await captureHtml('<style>@page{size:landscape}</style><p>x</p>')).notices).toEqual([turned]);
+  expect((await captureHtml('<style>@page{size:A4 landscape}</style><p>x</p>', { paper: 'a4', orientation: 'landscape' })).notices).toEqual([]);
+});
+
 test('content that shrinks the page neither causes nor hides the margin notice', async () => {
   const wide = '<div style="width:900px">x</div>';
   expect((await captureHtml(wide)).notices).toEqual([]);
@@ -112,6 +119,17 @@ test('builds selectors that survive odd ids, utility classes and repeats', async
 test('namespaced tags from Word are escaped', async () => {
   const result = await captureHtml('<p class="MsoNormal">Dear customer<o:p></o:p></p><div><o:p>x</o:p></div>');
   expect(result.elements.map((e) => e.group)).toContain('.MsoNormal > o\\:p');
+});
+
+test('a form is measured whatever its fields are called', async () => {
+  const script = `for (let type = HTMLFormElement; type !== Function.prototype; type = Object.getPrototypeOf(type)) {
+    for (const name of Object.getOwnPropertyNames(type.prototype)) document.querySelector('form').append(Object.assign(document.createElement('input'), { name }));
+  }`;
+  const page = (fill: string) => captureHtml(`<form class="booking"><h2>Book</h2></form><script>${fill}</script>`);
+  const [plain, hostile] = await Promise.all([page(''), page(script)]);
+  const facts = (result: typeof plain) => result.elements.slice(2, 4).map(({ tag, group, text, visible, role, parent }) => ({ tag, group, text, visible, role, parent }));
+  expect(hostile.elements.length).toBeGreaterThan(200);
+  expect(facts(hostile)).toEqual(facts(plain));
 });
 
 test('form fields named like DOM properties do not hide the form', async () => {

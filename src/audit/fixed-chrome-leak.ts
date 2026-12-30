@@ -66,8 +66,8 @@ function findLeaks(capture: Capture): Leak[] {
       element.chrome === 'fixed'
         ? elements.map((_, j) => j).filter((j) => isContent(capture, j) && fragments[j]!.some((f) => parts.some((bar) => bar.page === f.page && overlaps(bar, f))))
         : [];
-    const interactive = elements.some((other, j) => other.interactive && (j === index || hasAncestor(elements, j, (up) => up === index)));
-    return [{ index, covered, harmless: element.chrome === 'fixed' && covered.length === 0 && !interactive }];
+    const interactive = () => elements.some((other, j) => other.interactive && (j === index || hasAncestor(elements, j, (up) => up === index)));
+    return [{ index, covered, harmless: element.chrome === 'fixed' && covered.length === 0 && !interactive() }];
   });
 }
 

@@ -76,6 +76,9 @@ async function measure(context: BrowserContext, { engine, target, setup, patchCs
   if (probe.length !== sheets.length) {
     notices.push('A script on the page changed its layout while it was being measured, so finding positions are approximate.');
   }
+  if (Math.abs(first!.widthPt - setup.widthMm * MM_TO_PT) > 3) {
+    notices.push('The page sets its own @page orientation, so the chosen one has no effect.');
+  }
   if (ownSize) {
     notices.push('The page sets its own @page size, so Chromium fitted that page onto the chosen sheet.');
   } else if (movedMargins) {

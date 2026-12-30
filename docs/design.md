@@ -64,7 +64,7 @@ A fix that hides an element or undoes its layout uses a shared selector only whe
 - **PDF engine:** `@embedpdf/pdfium` (MIT). It is Chrome's PDF engine compiled to WebAssembly, has no native build step, and exposes page objects as well as rasterising. MuPDF is AGPL. pdf.js needs a native canvas.
 - **Runtime dependencies:** those two only. Arguments use `node:util`, watching uses `node:fs`, PNG encoding uses `node:zlib`.
 - **Papers:** A4, Letter, Legal, and an 80 x 200 mm slice for thermal rolls, which ignores landscape.
-- **Margins:** none 0, narrow 5 mm, default 10 mm, wide 25 mm. If `@page` overrides them on any side, or sets a page size of its own, the result says so.
+- **Margins:** none 0, narrow 5 mm, default 10 mm, wide 25 mm. If `@page` overrides them on any side, turns the sheet, or sets a page size of its own, the result says so.
 - **Exit codes:** 0 pass, 1 findings at or above `--fail-on` (default `error`), 2 usage or runtime failure.
 - **Server:** binds to `127.0.0.1`, rejects foreign `Host` headers and requests from other sites, and never accepts a target from a request. A link from another site may still open the workbench page.
 - **Sandbox:** Chromium keeps its sandbox, which Playwright turns off by default. `--no-sandbox` or `PRINTLOUPE_NO_SANDBOX=1` gives it up for containers.

@@ -120,8 +120,16 @@ export function collectFacts(limit: number): PageFacts {
     return mean[3] > 0.5 ? mean : parseColor(backgroundColor);
   };
 
-  // A form field named "id" or "children" hides the form's own property, so read it from the prototype.
-  const read = <T extends object, K extends keyof T>(node: T, key: K): T[K] => Reflect.get(Object.getPrototypeOf(node), key, node);
+  // A form field called "id" or "matches" hides the form's own property, so forms are read through their prototype.
+  const safe = <T extends Element>(node: T): T =>
+    node instanceof HTMLFormElement
+      ? new Proxy(node, {
+          get: (_, key) => {
+            const value: unknown = Reflect.get(HTMLFormElement.prototype, key, node);
+            return typeof value === 'function' ? value.bind(node) : value;
+          },
+        })
+      : node;
 
   const found: Element[] = [document.documentElement, document.body];
   const answers = new Map<string, Element[]>();
@@ -143,20 +151,22 @@ export function collectFacts(limit: number): PageFacts {
     return group;
   };
   const buildGroup = (element: Element): string => {
-    const root = element.getRootNode() as Document | ShadowRoot;
-    const tag = CSS.escape(element.localName);
+    const node = safe(element);
+    const { localName } = node;
+    const root = node.getRootNode() as Document | ShadowRoot;
+    const tag = CSS.escape(localName);
     if (root instanceof ShadowRoot) return `${groupOf(root.host)} >>> ${tag}`;
     if (element === document.body || element === document.documentElement) return tag;
-    const id = `#${CSS.escape(read(element, 'id'))}`;
+    const id = `#${CSS.escape(node.id)}`;
     if (id !== '#' && matching(id).length === 1) return id;
     // Classes on table cells are usually about alignment, and shared by headers and body cells.
-    const cell = element.localName === 'th' || element.localName === 'td';
-    const name = cell ? undefined : [...read(element, 'classList')].find((token) => !UTILITY.test(token));
+    const cell = localName === 'th' || localName === 'td';
+    const name = cell ? undefined : [...node.classList].find((token) => !UTILITY.test(token));
     if (name) return `.${CSS.escape(name)}`;
-    if (NAMED_TAGS.has(element.tagName)) {
-      for (let scope = read(element, 'parentElement'); scope && scope !== document.body; scope = read(scope, 'parentElement')) {
-        if (read(scope, 'id') || [...read(scope, 'classList')].some((token) => !UTILITY.test(token))) {
-          const inside = element.localName === 'tr' && read(element, 'parentElement')!.localName === 'tbody' ? 'tbody tr' : tag;
+    if (NAMED_TAGS.has(node.tagName)) {
+      for (let scope = node.parentElement; scope && scope !== document.body; scope = safe(scope).parentElement) {
+        if (safe(scope).id || [...safe(scope).classList].some((token) => !UTILITY.test(token))) {
+          const inside = localName === 'tr' && node.parentElement!.localName === 'tbody' ? 'tbody tr' : tag;
           return `${groupOf(scope)} ${inside}`.replace(/ tbody tbody /, ' tbody ');
         }
       }
@@ -165,35 +175,38 @@ export function collectFacts(limit: number): PageFacts {
     return pathTo(element);
   };
   const pathTo = (element: Element): string => {
-    const parent = groupOf(read(element, 'parentElement')!);
-    const path = `${isAlone(parent) ? parent : pathTo(read(element, 'parentElement')!)} > ${stepOf(element)}`;
+    const parent = safe(element).parentElement!;
+    const group = groupOf(parent);
+    const path = `${isAlone(group) ? group : pathTo(parent)} > ${stepOf(element)}`;
     paths.add(path);
     return path;
   };
   const steps = new Map<Element, string>();
   const stepOf = (element: Element): string => {
-    const parent = read(element, 'parentElement');
+    const parent = safe(element).parentElement;
     if (!steps.has(element) && parent) {
       const twins = new Map<string, Element[]>();
-      for (const child of read(parent, 'children')) {
-        const kin = twins.get(child.localName);
+      for (const child of safe(parent).children) {
+        const { localName } = safe(child);
+        const kin = twins.get(localName);
         if (kin) kin.push(child);
-        else twins.set(child.localName, [child]);
+        else twins.set(localName, [child]);
       }
       for (const [name, kin] of twins) kin.forEach((child, i) => steps.set(child, CSS.escape(name) + (kin.length > 1 ? `:nth-of-type(${i + 1})` : '')));
     }
-    return steps.get(element) ?? CSS.escape(element.localName);
+    return steps.get(element) ?? CSS.escape(safe(element).localName);
   };
 
   let total = 0;
   const walk = (parent: ParentNode) => {
-    for (const child of read(parent, 'children')) {
-      if (SKIP.has(child.tagName) || child.hasAttribute('data-printloupe-sentinel')) continue;
+    for (const child of parent.children) {
+      const { tagName, shadowRoot } = safe(child);
+      if (SKIP.has(tagName) || safe(child).hasAttribute('data-printloupe-sentinel')) continue;
       total++;
       if (found.length < limit) found.push(child);
-      if (child.localName === 'svg') continue;
-      if (child.shadowRoot) walk(child.shadowRoot);
-      walk(child);
+      if (tagName === 'svg') continue;
+      if (shadowRoot) walk(shadowRoot);
+      walk(safe(child));
     }
   };
   walk(document.body);
@@ -205,9 +218,10 @@ export function collectFacts(limit: number): PageFacts {
   const transparentWithin: boolean[] = [];
 
   for (const element of found) {
+    const node = safe(element);
     const style = getComputedStyle(element);
-    const rect = element.getBoundingClientRect();
-    const parentElement = read(element, 'parentElement') ?? (element.getRootNode() as ShadowRoot).host ?? null;
+    const rect = node.getBoundingClientRect();
+    const parentElement = node.parentElement ?? (node.getRootNode() as ShadowRoot).host ?? null;
     const parent = parentElement ? (indexOf.get(parentElement) ?? -1) : -1;
     const up = elements[parent];
     const parentStyle = parentElement ? getComputedStyle(parentElement) : null;
@@ -215,40 +229,40 @@ export function collectFacts(limit: number): PageFacts {
     opacity.push((opacity[parent] ?? 1) * Number(style.opacity));
     transparentWithin.push(opacity[index]! < 0.05);
 
-    const tag = element.localName;
-    const names = `${read(element, 'id')} ${element.getAttribute('class') ?? ''}`;
+    const tag = node.localName;
+    const names = `${node.id} ${node.getAttribute('class') ?? ''}`;
     const inTable = /^(?:table|thead|tbody|tfoot|tr|th|td|caption)$/.test(tag);
     const boxed =
       style.boxShadow !== 'none' ||
       [style.borderTopStyle, style.borderRightStyle, style.borderBottomStyle, style.borderLeftStyle].every((side) => side !== 'none' && side !== 'hidden');
-    const text = read(element, 'textContent') ?? '';
+    const text = node.textContent ?? '';
     const hasText = Boolean(text.trim());
     const block = !style.display.startsWith('inline') && style.display !== 'contents';
-    const section = element.closest('thead,tbody,tfoot')?.localName as ElementFacts['section'] | undefined;
+    const section = node.closest('thead,tbody,tfoot')?.localName as ElementFacts['section'] | undefined;
 
     let role: ElementFacts['role'] = null;
     if (/^h[1-4]$/.test(tag)) role = 'heading';
-    else if ((tag === 'tr' || element.getAttribute('role') === 'row') && section !== 'thead') role = 'row';
+    else if ((tag === 'tr' || node.getAttribute('role') === 'row') && section !== 'thead') role = 'row';
     else if (tag === 'figure') role = 'figure';
     else if (block && !inTable && hasText && BLOCK_NAME.test(names)) role = 'block';
     else if (block && !inTable && hasText && (CARD_NAME.test(names) || boxed || tag === 'blockquote')) role = 'card';
 
     let chrome: ElementFacts['chrome'] = null;
-    const type = element.getAttribute('type');
+    const type = node.getAttribute('type');
     if (style.position === 'fixed') chrome = 'fixed';
-    else if (tag === 'nav' || element.getAttribute('role') === 'navigation') chrome = 'nav';
+    else if (tag === 'nav' || node.getAttribute('role') === 'navigation') chrome = 'nav';
     else if (style.position === 'sticky' && !inTable) chrome = 'sticky';
-    else if (tag === 'button' || element.getAttribute('role') === 'button' || (tag === 'input' && /^(?:button|submit|reset|search)$/.test(type ?? ''))) chrome = 'control';
+    else if (tag === 'button' || node.getAttribute('role') === 'button' || (tag === 'input' && /^(?:button|submit|reset|search)$/.test(type ?? ''))) chrome = 'control';
 
     let stretched = false;
     if (element instanceof HTMLElement && block && !inTable && rect.height >= innerHeight * 0.9) {
-      const saved = element.getAttribute('style');
-      const inline = read(element, 'style');
+      const saved = node.getAttribute('style');
+      const inline = safe(element).style;
       inline.setProperty('height', 'auto', 'important');
       inline.setProperty('min-height', '0', 'important');
-      stretched = element.getBoundingClientRect().height < rect.height - 2;
-      if (saved === null) element.removeAttribute('style');
-      else element.setAttribute('style', saved);
+      stretched = node.getBoundingClientRect().height < rect.height - 2;
+      if (saved === null) node.removeAttribute('style');
+      else node.setAttribute('style', saved);
     }
 
     const scrolls = style.overflowX === 'auto' || style.overflowX === 'scroll';
@@ -265,12 +279,12 @@ export function collectFacts(limit: number): PageFacts {
       section: section ?? null,
       display: style.display,
       position: style.position,
-      visible: style.visibility === 'visible' && !transparentWithin[index] && rect.width > 0 && rect.height > 0 && element.checkVisibility(),
-      ownText: [...read(element, 'childNodes')].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue!.trim() !== ''),
-      replaced: REPLACED.has(element.tagName.toUpperCase()),
+      visible: style.visibility === 'visible' && !transparentWithin[index] && rect.width > 0 && rect.height > 0 && node.checkVisibility(),
+      ownText: [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.nodeValue!.trim() !== ''),
+      replaced: REPLACED.has(node.tagName.toUpperCase()),
       rect: { left: rect.left, right: rect.right, width: rect.width, height: rect.height },
-      scrollCut: scrolls ? Math.max(0, element.scrollWidth - element.clientWidth) : 0,
-      spill: style.overflowX === 'visible' && !style.display.startsWith('inline') ? Math.max(0, element.scrollWidth - element.clientWidth) : 0,
+      scrollCut: scrolls ? Math.max(0, node.scrollWidth - node.clientWidth) : 0,
+      spill: style.overflowX === 'visible' && !style.display.startsWith('inline') ? Math.max(0, node.scrollWidth - node.clientWidth) : 0,
       color: parseColor(style.color),
       background: parseColor(style.backgroundColor),
       surface: surfaceOf(style),
@@ -284,7 +298,7 @@ export function collectFacts(limit: number): PageFacts {
       stretched,
       role,
       chrome,
-      interactive: element.matches('a, button, input, select, textarea, summary, nav, [role="button"], [role="link"], [role="navigation"]'),
+      interactive: node.matches('a, button, input, select, textarea, summary, nav, [role="button"], [role="link"], [role="navigation"]'),
     });
   }
   const shared = [...new Set(elements.filter(({ alone }) => !alone).map(({ group }) => group))].map(

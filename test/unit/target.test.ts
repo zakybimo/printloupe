@@ -26,7 +26,7 @@ test('credentials stay in the address and out of everything that is shown', () =
   const target = resolveTarget('https://robin:hunter2@example.com/a?b=1');
   expect(target.url).toBe('https://robin:hunter2@example.com/a?b=1');
   expect([target.shown, target.label]).toEqual(['https://example.com/a?b=1', 'example.com/a?b=1']);
-  for (const input of ['ftp://robin:hunter2@example.com/', 'https://robin:hunter2@exa mple/']) {
+  for (const input of ['ftp://robin:hunter2@example.com/', 'https://robin:hunter2@exa mple/', 'https://robin:a/hunter2@example.com/']) {
     expect(() => resolveTarget(input)).toThrow(/^(?!.*hunter2)/);
   }
 });

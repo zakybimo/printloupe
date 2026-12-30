@@ -47,4 +47,4 @@ function parseUrl(input: string): URL {
   }
 }
 
-const withoutCredentials = (input: string) => input.replace(/\/\/[^/]*@/, '//');
+const withoutCredentials = (input: string) => input.replace(/\/\/.*@/, '//');
