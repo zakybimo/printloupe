@@ -56,6 +56,25 @@ describe('trailing-blank-page', () => {
     expect(finding!.fix).toEqual([{ selector: 'body > div:nth-of-type(2)', declarations: { display: 'none' } }]);
   });
 
+  test('padding that runs over the page is trimmed on the element that ends there', async () => {
+    const section = '<section class="part" style="padding-bottom:40px">Text</section>';
+    const [alone] = findings(await captureHtml(`${reset}${spacer(PAGE - 30)}${section}`), 'trailing-blank-page');
+    expect(alone).toMatchObject({ message: 'Page 2 is almost empty', fix: [{ selector: '.part', declarations: { 'padding-bottom': '0' } }] });
+    const [shared] = findings(await captureHtml(`${reset}${section}${spacer(PAGE - 90)}${section}`), 'trailing-blank-page');
+    expect(shared!.fix).toEqual([{ selector: 'body > section:nth-of-type(2)', declarations: { 'padding-bottom': '0' } }]);
+  });
+
+  test('a stretched layout keeps its hands off elements that share its class', async () => {
+    const html = '<div class="box">Note</div><main class="box" style="min-height:100vh">Total</main>';
+    const [finding] = findings(await captureHtml(html), 'trailing-blank-page');
+    expect(finding!.fix).toEqual([{ selector: 'main.box', declarations: { height: 'auto', 'min-height': '0' } }]);
+  });
+
+  test('an element that avoids a break after it is not blamed for the last page', async () => {
+    const [finding] = findings(await captureHtml(`${reset}${spacer(PAGE - 5)}<p style="break-after:avoid-page">Thank you</p>`), 'trailing-blank-page');
+    expect(finding).toMatchObject({ message: 'Page 2 is almost empty', fix: null });
+  });
+
   test('a blank single page document is not a trailing page', async () => {
     expect(findings(await captureHtml(''), 'trailing-blank-page')).toEqual([]);
   });
@@ -186,6 +205,11 @@ describe('orphan-heading', () => {
     const result = await captureHtml(`${reset}${body}`);
     expect(result.sheets).toHaveLength(2);
     expect(findings(result, 'orphan-heading')).toEqual([]);
+  });
+
+  test('a break between columns does not excuse the heading', async () => {
+    const html = `${reset}${spacer(PAGE - 30)}<h2>Payment</h2><p style="break-before:column">Due in 30 days</p>`;
+    expect(findings(await captureHtml(html), 'orphan-heading')).toHaveLength(1);
   });
 
   test('a break that comes after the content does not excuse the heading', async () => {

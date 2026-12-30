@@ -33,12 +33,18 @@ test.each([
   ['background-loss', '<span class="b" style="background:#0a7d38;color:#fff;padding:9px 30px">Paid</span>'],
   ['fixed-chrome-leak', '<nav class="n">Menu</nav><p>x</p>'],
   ['dark-ink-bomb', '<style>body{background:#0b1020;color:#eee}</style><p>x</p>'],
+  ['dark-ink-bomb', '<style>body{background:linear-gradient(#0b1020,rgb(20 30 60));color:#e6e9f2}</style><p>x</p>'],
+  ['trailing-blank-page', `<style>.sheet{break-after:page}</style>${`<section class="sheet">${'x<br>'.repeat(9)}</section>`.repeat(3)}<footer></footer>`],
+  ['trailing-blank-page', '<div class="box" style="height:500px">Total 900</div><div class="box" style="height:560px"></div>'],
+  ['trailing-blank-page', `${spacer(1019)}<section class="part" style="padding-bottom:40px">x</section>`],
+  ['fixed-chrome-leak', '<header style="position:sticky;top:0">Site</header><article><header>INVOICE 42</header><p>x</p></article>'],
+  ['fixed-chrome-leak', '<p>x</p><button class="chat" style="position:fixed;bottom:0;right:0">Chat</button>'],
 ])('the patch for %s clears the finding when Chromium renders it', async (rule, body) => {
   const result = await check(body);
   const finding = result.papers[0]!.findings.find((f) => f.rule === rule);
   expect(finding, `expected a ${rule} finding`).toBeDefined();
   expect(finding!.fix).not.toBeNull();
-  expect(result.patch!.remaining).toEqual([]);
+  expect(result.patch).toMatchObject({ remaining: [], introduced: [], hidden: [], unreadable: [] });
 });
 
 test('Chromium keeps its sandbox unless told otherwise', async () => {
