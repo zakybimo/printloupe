@@ -167,6 +167,23 @@ describe('orphan-heading', () => {
     expect(finding!.advice).toContain('break-after: avoid is set but had no effect');
   });
 
+  test.each([
+    ['on the heading', '<h1 style="break-after:page">Annual report</h1><p>Text</p>'],
+    ['on the cover around it', '<section style="break-after:page"><h1>Annual report</h1></section><p>Text</p>'],
+    ['on an empty element after it', '<h1>Annual report</h1><div style="break-after:page"></div><p>Text</p>'],
+    ['before an empty element after it', '<h1>Annual report</h1><div style="page-break-before:always"></div><p>Text</p>'],
+    ['before the content', '<h1>Annual report</h1><section style="break-before:page"><p>Text</p></section>'],
+  ])('a page break asked for %s is a cover page, not an orphan', async (_, body) => {
+    const result = await captureHtml(`${reset}${body}`);
+    expect(result.sheets).toHaveLength(2);
+    expect(findings(result, 'orphan-heading')).toEqual([]);
+  });
+
+  test('a break that comes after the content does not excuse the heading', async () => {
+    const html = `${reset}${spacer(PAGE - 30)}<section style="break-after:page"><h2>Payment</h2><p>Due in 30 days</p></section><p>Next</p>`;
+    expect(findings(await captureHtml(html), 'orphan-heading')).toHaveLength(1);
+  });
+
   test('a heading that ends the document is not an orphan', async () => {
     expect(findings(await captureHtml('<p>x</p><h2>Fin</h2>'), 'orphan-heading')).toEqual([]);
   });

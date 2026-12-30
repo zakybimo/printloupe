@@ -43,7 +43,7 @@ If the probe PDF has a different page count from the real one, a script reacted 
 | `trailing-blank-page` | error | Last page has no ink outside repeated fixed elements, or its content covers 5% or less of the printable height |
 | `horizontal-overflow` | error, or warn when Chromium shrinks to fit | Fragment past the printable right edge, element missing from the PDF, clipped scroll container, or scale below 100% |
 | `split-element` | error for rows, figures and signature blocks; warn for cards | Fragments on two pages although the element takes up at most 60% of one, whatever its kind |
-| `orphan-heading` | warn | Heading's last fragment is on an earlier page than the next content |
+| `orphan-heading` | warn | Heading's last fragment is on an earlier page than the next content, and the author asked for no page break between them |
 | `missing-thead-repeat` | warn | Body rows on a page where no header fragment was painted |
 | `background-loss` | warn | Pixels under the element change between the two PDFs |
 | `fixed-chrome-leak` | warn, or info for a fixed element that covers nothing and is not interactive | Fixed, sticky, navigation or button elements painted in the PDF, with overlaps counted |

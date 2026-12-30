@@ -114,6 +114,12 @@ test('content that disappears because of the patch is reported', async () => {
   expect(patch!.hidden).toEqual([{ paper: 'a4', selector: '.total', text: 'TOTAL 900' }]);
 });
 
+test('the patch leaves the page break after a cover heading alone', async () => {
+  const { papers, patch } = await check('<style>h1{break-after:page}</style><nav class="n">Menu</nav><h1>Annual report</h1><p>Text</p>');
+  expect(papers[0]!.sheets).toHaveLength(2);
+  expect(patch!.pages).toEqual([{ paper: 'a4', before: 2, after: 2 }]);
+});
+
 test('a patch built from chosen fixes leaves the other findings alone', async () => {
   const target = await page('<nav class="n">Menu</nav><main class="m" style="min-height:100vh;border:1px solid">x</main>');
   const request = { papers: ['a4' as const] };

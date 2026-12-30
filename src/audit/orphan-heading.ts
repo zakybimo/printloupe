@@ -1,4 +1,5 @@
 import type { Capture } from '../browser/captured.js';
+import type { ElementFacts } from '../browser/inpage.js';
 import { hasAncestor, isContent, isForcedBreak, points, type Hit } from './model.js';
 
 export function orphanHeading(capture: Capture): Hit[] {
@@ -8,8 +9,7 @@ export function orphanHeading(capture: Capture): Hit[] {
     const foot = fragments[i]!.at(-1);
     const next = elements.findIndex((_, j) => j > i && isContent(capture, j) && !hasAncestor(elements, j, (up) => up === i));
     if (!foot || next < 0 || fragments[next]![0]!.page <= foot.page) return [];
-    const intended = (index: number) => index > i && isForcedBreak(elements[index]!.breakBefore);
-    if (intended(next) || hasAncestor(elements, next, intended)) return [];
+    if (forcedBreakBetween(elements, i, next)) return [];
 
     const { printable } = sheets[foot.page - 1]!;
     const alreadyAvoids = element.breakAfter.startsWith('avoid');
@@ -26,5 +26,15 @@ export function orphanHeading(capture: Capture): Hit[] {
           : 'Keep the heading on the same page as what follows it.',
       },
     ];
+  });
+}
+
+/** The author ended the page between a heading and what follows it, as after a cover. */
+function forcedBreakBetween(elements: ElementFacts[], heading: number, next: number): boolean {
+  return elements.some(({ breakBefore, breakAfter, rect }, k) => {
+    if (k > next || rect.width === 0) return false;
+    if (k > heading && isForcedBreak(breakBefore)) return true;
+    const endsBetween = k === heading || (k > heading ? k < next : hasAncestor(elements, heading, (up) => up === k));
+    return endsBetween && isForcedBreak(breakAfter) && !hasAncestor(elements, next, (up) => up === k);
   });
 }
