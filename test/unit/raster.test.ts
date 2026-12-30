@@ -1,0 +1,46 @@
+import { expect, test } from 'vitest';
+import { changedRatio, contentExtent, darkRatio, type Raster } from '../../src/pdf/raster.js';
+
+type Paint = [x: number, y: number, w: number, h: number, rgb: number];
+
+function canvas(width: number, height: number, ...paints: Paint[]): Raster {
+  const data = new Uint8Array(width * height * 4).fill(255);
+  for (const [x, y, w, h, rgb] of paints) {
+    for (let row = y; row < y + h; row++) {
+      for (let col = x; col < x + w; col++) {
+        data.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255], (row * width + col) * 4);
+      }
+    }
+  }
+  return { width, height, data };
+}
+
+test('a white page has no content', () => {
+  expect(contentExtent(canvas(50, 50))).toBeNull();
+});
+
+test('a full page background colour is not content', () => {
+  expect(contentExtent(canvas(50, 50, [0, 0, 50, 50, 0x101828]))).toBeNull();
+});
+
+test('content extent spans the first to last inked row', () => {
+  expect(contentExtent(canvas(50, 50, [5, 10, 10, 2, 0], [5, 30, 10, 5, 0]))).toEqual({ top: 10, bottom: 35 });
+});
+
+test('ignored boxes do not count as content', () => {
+  const page = canvas(50, 50, [0, 0, 50, 8, 0x333333]);
+  expect(contentExtent(page, [{ x: 0, y: 0, width: 50, height: 8 }])).toBeNull();
+});
+
+test('dark ratio counts dark pixels only', () => {
+  expect(darkRatio(canvas(10, 10, [0, 0, 10, 5, 0x0b1020], [0, 5, 10, 2, 0x2f7ae5]))).toBeCloseTo(0.5);
+});
+
+test('changed ratio looks only inside the box and ignores faint differences', () => {
+  const on = canvas(20, 20, [0, 0, 10, 10, 0x1f6feb], [10, 10, 10, 10, 0xf6f8fa]);
+  const off = canvas(20, 20);
+  expect(changedRatio(on, off, { x: 0, y: 0, width: 10, height: 10 })).toBe(1);
+  expect(changedRatio(on, off, { x: 0, y: 0, width: 20, height: 10 })).toBe(0.5);
+  expect(changedRatio(on, off, { x: 10, y: 10, width: 10, height: 10 })).toBe(0);
+  expect(changedRatio(on, off, { x: 30, y: 30, width: 10, height: 10 })).toBe(0);
+});
