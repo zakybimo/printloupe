@@ -95,3 +95,14 @@ test('text from the page cannot reorder or control a markdown report', () => {
   expect(text).toContain('Total900');
   expect(text.replaceAll('\n', '')).not.toMatch(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u);
 });
+
+test('text from the page cannot reorder or control an HTML report', async () => {
+  const hostile = 'Total\u202e900\u009b2J\u001b[31m\u0007\u2066<i>';
+  const css = '@media print {\n  .a { color: red }\n}\n';
+  const patch = { css, followUps: [], remaining: [], introduced: [], hidden: [], unreadable: [], pages: [] };
+  const all = result([], { target: hostile, browser: hostile, patch, crossPaper: [finding({ message: hostile, selector: hostile, evidence: hostile, advice: hostile })] });
+  const html = await htmlReport(all, { renders: [], crossPaper: [] }, {} as Session);
+  expect(html).toContain('Total900&#60;i&#62;');
+  expect(html.replaceAll('\n', '')).not.toMatch(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u);
+  expect(html).toContain('@media print {\n  .a { color: red }\n}');
+});

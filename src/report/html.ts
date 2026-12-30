@@ -1,7 +1,7 @@
 import type { CheckResult, Finding, Inspection } from '../core/types.js';
 import { encodePng } from '../pdf/png.js';
 import type { Audit, Render, Session } from '../session.js';
-import { countSuffix, describePatch, describeSetup, plural } from './shared.js';
+import { countSuffix, describePatch, describeSetup, plural, printableLines } from './shared.js';
 
 const SHEET_SCALE = 1.5;
 
@@ -69,7 +69,7 @@ function list(findings: Finding[]): string {
 }
 
 function escape(text: string): string {
-  return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`).replaceAll('&#38;', '&amp;');
+  return printableLines(text).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`).replaceAll('&#38;', '&amp;');
 }
 
 const CSS = `

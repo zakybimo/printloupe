@@ -1,5 +1,5 @@
 import type { CheckResult, Finding } from '../core/types.js';
-import { countSuffix, describePatch, describeSetup, everyFinding, plural, printable } from './shared.js';
+import { countSuffix, describePatch, describeSetup, everyFinding, plural, printableLines } from './shared.js';
 
 const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ');
 /** A code span with a longer fence than any run of backticks inside it. */
@@ -29,5 +29,5 @@ export function markdownReport(result: CheckResult): string {
   if (result.patch && everyFinding(result).length > 0) {
     lines.push(describePatch(result, code)!, '', '<details><summary>Print patch</summary>', '', '```css', result.patch.css.trimEnd(), '```', '', '</details>', '');
   }
-  return lines.join('\n').split('\n').map(printable).join('\n');
+  return printableLines(lines.join('\n'));
 }
