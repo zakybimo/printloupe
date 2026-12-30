@@ -756,6 +756,19 @@ test('letters typed into the CSS are not shortcuts, and Escape still closes the 
   await expect(page.locator('.lens-area')).toHaveCount(0);
 });
 
+test('Apply CSS looks switched off while there is nothing to apply', async ({ page, demo }) => {
+  await open(page, demo);
+  const button = page.getByRole('button', { name: 'Apply CSS' });
+  const look = () => button.evaluate((node) => (({ cursor, color, backgroundColor }) => ({ cursor, color, backgroundColor }))(getComputedStyle(node)));
+  await expect(editor(page)).not.toHaveValue('');
+  const resting = await look();
+  await button.hover();
+  expect(await look()).toEqual({ ...resting, cursor: 'not-allowed' });
+  await editor(page).fill('h1 { color: teal }');
+  await button.hover();
+  expect((await look()).cursor).toBe('pointer');
+});
+
 test('CSS over 64 KB is refused before it is sent', async ({ page, demo }) => {
   await open(page, demo);
   await expect(editor(page)).toHaveValue(/@media print/);
