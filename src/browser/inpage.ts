@@ -1,0 +1,265 @@
+/**
+ * Functions that run inside the audited page. Playwright serialises them, so each one has to be
+ * self-contained: no imports and no references to anything outside its own body.
+ */
+
+export type Rgba = [r: number, g: number, b: number, a: number];
+
+export interface ElementFacts {
+  tag: string;
+  /** Matches this element only. */
+  selector: string;
+  /** Matches this element and its siblings in kind. Used for grouping and for the patch. */
+  group: string;
+  text: string;
+  /** Index of the parent element, or -1. */
+  parent: number;
+  /** Index of the nearest ancestor (or self) with position: fixed, or -1. */
+  fixedRoot: number;
+  /** An ancestor hides or scrolls horizontal overflow. */
+  clipped: boolean;
+  /** Index of the closest table, or -1. */
+  table: number;
+  section: 'thead' | 'tbody' | 'tfoot' | null;
+  display: string;
+  position: string;
+  visible: boolean;
+  ownText: boolean;
+  replaced: boolean;
+  /** CSS pixels, laid out at the printable width. */
+  rect: { left: number; right: number; width: number; height: number };
+  /** Pixels hidden inside a horizontal scroll container. */
+  scrollCut: number;
+  /** Pixels of content that stick out of the element while its overflow is visible. */
+  spill: number;
+  color: Rgba;
+  background: Rgba;
+  backgroundImage: boolean;
+  keepsBackground: boolean;
+  breakInside: string;
+  breakAfter: string;
+  breakBefore: string;
+  paddingBottom: number;
+  nowrap: boolean;
+  /** Taller than its content because of height or min-height. */
+  stretched: boolean;
+  role: 'row' | 'figure' | 'block' | 'card' | 'heading' | null;
+  chrome: 'fixed' | 'sticky' | 'nav' | 'control' | null;
+}
+
+export function applyPatch(css: string): void {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(css);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+}
+
+export function addSentinels({ box, ruler }: { box: string; ruler: string }): void {
+  for (const [color, size] of [
+    [box, 'inset:0'],
+    [ruler, 'left:0;top:0;width:100px;height:4px'],
+  ]) {
+    const sentinel = document.createElement('div');
+    sentinel.dataset.printloupeSentinel = '';
+    sentinel.style.cssText = `all:initial;position:fixed;${size};z-index:2147483647;background:${color};print-color-adjust:exact`;
+    // Before the body: after it, a trailing forced break would push the sentinel onto a page of its own.
+    document.documentElement.insertBefore(sentinel, document.body);
+  }
+}
+
+export function removeSentinels(): void {
+  for (const sentinel of document.querySelectorAll('[data-printloupe-sentinel]')) sentinel.remove();
+}
+
+export function collectFacts(limit: number): { elements: ElementFacts[]; overflow: number; total: number } {
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TITLE', 'TEMPLATE', 'NOSCRIPT', 'BR', 'WBR', 'OPTION', 'OPTGROUP', 'SOURCE', 'TRACK', 'COL', 'COLGROUP', 'HEAD', 'BASE']);
+  const REPLACED = new Set(['IMG', 'SVG', 'CANVAS', 'VIDEO', 'IFRAME', 'OBJECT', 'EMBED', 'INPUT', 'SELECT', 'TEXTAREA', 'HR']);
+  const NAMED_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'TR', 'TH', 'TD', 'THEAD', 'TBODY', 'TFOOT', 'TABLE', 'FIGURE', 'NAV', 'BUTTON', 'HEADER', 'FOOTER', 'MAIN', 'ASIDE', 'SECTION', 'ARTICLE', 'BLOCKQUOTE', 'PRE', 'MARK', 'CODE', 'LI', 'UL', 'OL']);
+  // Tailwind and Bootstrap style tokens say how an element looks, not what it is.
+  const UTILITY = new RegExp(
+    [
+      '[:[\\]/!]|^-',
+      '^(?:flex|grid|block|inline|hidden|table|contents|static|fixed|absolute|relative|sticky|container|clearfix|row|col|border|rounded|shadow|ring|transition|transform|truncate|italic|underline|uppercase|lowercase|capitalize|antialiased)$',
+      '^(?:inline|table|sr|whitespace|break|cursor|overflow|object|select|pointer|flex|grid)-(?:block|flex|grid|only|nowrap|normal|pre|words|all|pointer|hidden|auto|scroll|visible|cover|contain|none|row|col|wrap|cell|events-none|grow|shrink)',
+      '^(?:[whmp]|[mp][xytblrse]|min-[wh]|max-[wh]|size|gap(?:-[xy])?|space-[xy]|basis|cols?|row|items|justify|content|self|place|order|top|left|right|bottom|inset(?:-[xy])?|z|text|font|leading|tracking|bg|from|via|to|border(?:-[trblxy])?|divide(?:-[xy])?|rounded(?:-[trbl]{1,2})?|shadow|ring|outline|opacity|duration|delay|ease|animate|scale|rotate|translate-[xy]|aspect|float|list|align|grid-cols|grid-rows|col-span|row-span|[dg])-(?:\\d|px$|xs$|sm$|md$|lg$|xl$|full$|auto$|none$|fit$|min$|max$|screen|center$|start$|end$|between$|around$|evenly$|stretch$|baseline$|left$|right$|top$|bottom$|middle$|white$|black$|transparent$|current$|thin$|light$|normal$|medium$|semibold$|bold$|sans$|serif$|mono$|tight|wide|relaxed$|loose$|snug$|disc$|decimal$|inside$|square$|video$|in$|out$|in-out$|linear$|spin$|pulse$|[a-z]+-\\d{2,3}$)',
+    ].join('|'),
+  );
+  const BLOCK_NAME = /(?:^|[-_\s])(?:signatures?|sign-?off|totals?|summary|payment)(?:[-_\s]|$)/i;
+  const CARD_NAME = /(?:^|[-_\s])(?:card|panel|tile|callout|kpi|stat|metric|alert|notice)(?:[-_\s]|$)/i;
+
+  const pixel = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!;
+  const colors = new Map<string, Rgba>();
+  const parseColor = (value: string): Rgba => {
+    let rgba = colors.get(value);
+    if (!rgba) {
+      pixel.clearRect(0, 0, 1, 1);
+      pixel.fillStyle = 'transparent';
+      pixel.fillStyle = value;
+      pixel.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
+      rgba = [r!, g!, b!, a! / 255];
+      colors.set(value, rgba);
+    }
+    return rgba;
+  };
+
+  const matches = (root: ParentNode, selector: string) => root.querySelectorAll(selector).length;
+  const groups = new Map<Element, string>();
+  const groupOf = (element: Element): string => {
+    const known = groups.get(element);
+    if (known) return known;
+    const group = buildGroup(element);
+    groups.set(element, group);
+    return group;
+  };
+  const buildGroup = (element: Element): string => {
+    const root = element.getRootNode() as Document | ShadowRoot;
+    if (root instanceof ShadowRoot) return `${groupOf(root.host)} >>> ${element.localName}`;
+    if (element === document.body || element === document.documentElement) return element.localName;
+    if (element.id && matches(root, `#${CSS.escape(element.id)}`) === 1) return `#${CSS.escape(element.id)}`;
+    const name = [...element.classList].find((token) => !UTILITY.test(token));
+    if (name) return `.${CSS.escape(name)}`;
+    if (NAMED_TAGS.has(element.tagName)) {
+      for (let scope = element.parentElement; scope && scope !== document.body; scope = scope.parentElement) {
+        if (scope.id || [...scope.classList].some((token) => !UTILITY.test(token))) {
+          const inside = element.localName === 'tr' && element.parentElement!.localName === 'tbody' ? 'tbody tr' : element.localName;
+          return `${groupOf(scope)} ${inside}`.replace(/ tbody tbody /, ' tbody ');
+        }
+      }
+      return element.localName;
+    }
+    return pathTo(element);
+  };
+  const pathTo = (element: Element): string => {
+    const parent = element.parentElement;
+    if (!parent || element === document.body) return element.localName;
+    const twins = [...parent.children].filter((child) => child.localName === element.localName);
+    const step = twins.length > 1 ? `${element.localName}:nth-of-type(${twins.indexOf(element) + 1})` : element.localName;
+    const base = selectorOf(parent);
+    return `${base} > ${step}`;
+  };
+  const selectorOf = (element: Element): string => {
+    if (element === document.body) return 'body';
+    const group = groupOf(element);
+    if (group.includes('>>>') || matches(document, group) === 1) return group;
+    return pathTo(element);
+  };
+
+  const found: Element[] = [document.documentElement, document.body];
+  let total = 0;
+  const walk = (parent: ParentNode) => {
+    for (const child of parent.children) {
+      if (SKIP.has(child.tagName) || (child as HTMLElement).dataset?.printloupeSentinel !== undefined) continue;
+      total++;
+      if (found.length < limit) found.push(child);
+      if (child.localName === 'svg') continue;
+      if (child.shadowRoot) walk(child.shadowRoot);
+      walk(child);
+    }
+  };
+  walk(document.body);
+  (window as unknown as { __printloupe: Element[] }).__printloupe = found;
+
+  const indexOf = new Map(found.map((element, index) => [element, index]));
+  const elements: ElementFacts[] = [];
+  const opacity: number[] = [];
+  const transparentWithin: boolean[] = [];
+
+  for (const element of found) {
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    const parentElement = element.parentElement ?? (element.getRootNode() as ShadowRoot).host ?? null;
+    const parent = parentElement ? (indexOf.get(parentElement) ?? -1) : -1;
+    const up = elements[parent];
+    const parentStyle = parentElement ? getComputedStyle(parentElement) : null;
+    const index = elements.length;
+    opacity.push((opacity[parent] ?? 1) * Number(style.opacity));
+    transparentWithin.push(opacity[index]! < 0.05);
+
+    const tag = element.localName;
+    const names = `${element.id} ${element.getAttribute('class') ?? ''}`;
+    const inTable = /^(?:table|thead|tbody|tfoot|tr|th|td|caption)$/.test(tag);
+    const boxed =
+      style.boxShadow !== 'none' ||
+      [style.borderTopStyle, style.borderRightStyle, style.borderBottomStyle, style.borderLeftStyle].every((side) => side !== 'none' && side !== 'hidden');
+    const hasText = Boolean(element.textContent?.trim());
+    const block = !style.display.startsWith('inline') && style.display !== 'contents';
+    const section = element.closest('thead,tbody,tfoot')?.localName as ElementFacts['section'] | undefined;
+
+    let role: ElementFacts['role'] = null;
+    if (/^h[1-4]$/.test(tag)) role = 'heading';
+    else if ((tag === 'tr' || element.getAttribute('role') === 'row') && section !== 'thead') role = 'row';
+    else if (tag === 'figure') role = 'figure';
+    else if (block && !inTable && hasText && BLOCK_NAME.test(names)) role = 'block';
+    else if (block && !inTable && hasText && (CARD_NAME.test(names) || boxed || tag === 'blockquote')) role = 'card';
+
+    let chrome: ElementFacts['chrome'] = null;
+    const type = element.getAttribute('type');
+    if (style.position === 'fixed') chrome = 'fixed';
+    else if (tag === 'nav' || element.getAttribute('role') === 'navigation') chrome = 'nav';
+    else if (style.position === 'sticky' && !inTable) chrome = 'sticky';
+    else if (tag === 'button' || element.getAttribute('role') === 'button' || (tag === 'input' && /^(?:button|submit|reset|search)$/.test(type ?? ''))) chrome = 'control';
+
+    let stretched = false;
+    if (element instanceof HTMLElement && block && !inTable && rect.height >= innerHeight * 0.9) {
+      const saved = element.getAttribute('style');
+      element.style.setProperty('height', 'auto', 'important');
+      element.style.setProperty('min-height', '0', 'important');
+      stretched = element.getBoundingClientRect().height < rect.height - 2;
+      if (saved === null) element.removeAttribute('style');
+      else element.setAttribute('style', saved);
+    }
+
+    const scrolls = style.overflowX === 'auto' || style.overflowX === 'scroll';
+    elements.push({
+      tag,
+      selector: selectorOf(element),
+      group: groupOf(element),
+      text: (element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
+      parent,
+      fixedRoot: style.position === 'fixed' ? index : (up?.fixedRoot ?? -1),
+      clipped: Boolean(up?.clipped) || (parentElement !== document.body && parentElement !== document.documentElement && (parentStyle?.overflowX ?? 'visible') !== 'visible'),
+      table: tag === 'table' ? index : (up?.table ?? -1),
+      section: section ?? null,
+      display: style.display,
+      position: style.position,
+      visible: style.visibility === 'visible' && !transparentWithin[index] && rect.width > 0 && rect.height > 0 && element.checkVisibility(),
+      ownText: [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.nodeValue!.trim() !== ''),
+      replaced: REPLACED.has(element.tagName.toUpperCase()),
+      rect: { left: rect.left, right: rect.right, width: rect.width, height: rect.height },
+      scrollCut: scrolls ? Math.max(0, element.scrollWidth - element.clientWidth) : 0,
+      spill: style.overflowX === 'visible' && !style.display.startsWith('inline') ? Math.max(0, element.scrollWidth - element.clientWidth) : 0,
+      color: parseColor(style.color),
+      background: parseColor(style.backgroundColor),
+      backgroundImage: style.backgroundImage !== 'none',
+      keepsBackground: style.printColorAdjust === 'exact',
+      breakInside: style.breakInside,
+      breakAfter: style.breakAfter,
+      breakBefore: style.breakBefore,
+      paddingBottom: Number.parseFloat(style.paddingBottom) || 0,
+      nowrap: style.textWrapMode === 'nowrap',
+      stretched,
+      role,
+      chrome,
+    });
+  }
+  return { elements, total, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
+}
+
+/**
+ * Gives element n the background colour n + 1. Backgrounds never move a page break.
+ * The root and body are left out because their background fills the whole sheet.
+ */
+export function paintProbe(): void {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(
+    `html, body, *, ::before, ::after { background: none !important; color: transparent !important; border-color: transparent !important; box-shadow: none !important; outline-color: transparent !important; opacity: 1 !important; transition: none !important; animation-play-state: paused !important; print-color-adjust: exact !important }
+     svg * { fill: transparent !important; stroke: transparent !important }`,
+  );
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  (window as unknown as { __printloupe: (HTMLElement | SVGElement)[] }).__printloupe.forEach((element, index) => {
+    if (element === document.documentElement || element === document.body) return;
+    const id = index + 1;
+    element.style.setProperty('background', `rgb(${id >> 16} ${(id >> 8) & 255} ${id & 255})`, 'important');
+    element.style.setProperty('print-color-adjust', 'exact', 'important');
+  });
+}

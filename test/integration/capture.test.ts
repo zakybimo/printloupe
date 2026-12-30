@@ -1,0 +1,111 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { expect, test } from 'vitest';
+import { capture } from '../../src/browser/capture.js';
+import { resolveSetup } from '../../src/core/paper.js';
+import { elementIn, useChromium } from '../helpers/chromium.js';
+
+const { captureHtml, browser, engine } = useChromium();
+const serve = async (respond: Parameters<typeof createServer>[1]) => {
+  const server = createServer(respond!).listen(0, '127.0.0.1');
+  await new Promise((done) => server.once('listening', done));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, close: () => server.close() };
+};
+const open = (url: string, patchCss = '') =>
+  capture({ browser: browser(), engine: engine(), target: { url, label: url, file: null }, setup: resolveSetup({ paper: 'a4' }), patchCss });
+
+test('reports real sheets and the printable box', async () => {
+  const result = await captureHtml('<p>Hello</p>');
+  expect(result.sheets).toHaveLength(1);
+  const [sheet] = result.sheets;
+  expect(sheet!.widthPt).toBeCloseTo(595.9, 0);
+  expect(sheet!.printable.x).toBeCloseTo(27.75, 1);
+  expect(sheet!.printable.width).toBeCloseTo(540, 0);
+  expect(result.scale).toBe(1);
+  expect(result.notices).toEqual([]);
+});
+
+test('locates both halves of a block that crosses a page break', async () => {
+  const result = await captureHtml('<div style="height:900px"></div><div id="split" style="background:#eee;height:300px">text</div>');
+  const { fragments, rect } = elementIn(result, '#split');
+  expect(fragments.map((f) => f.page)).toEqual([1, 2]);
+  expect((fragments[0]!.height + fragments[1]!.height) / 0.75).toBeCloseTo(rect.height, 0);
+  expect(fragments[1]!.y).toBeCloseTo(result.sheets[1]!.printable.y, 0);
+});
+
+test('locates elements inside transformed, translucent layers', async () => {
+  const result = await captureHtml(
+    '<style>body{margin:0}</style><div style="width:200px;opacity:.5;transform:translate(40px,80px)"><div id="inner" style="width:100px;height:60px">x</div></div>',
+  );
+  const { fragments } = elementIn(result, '#inner');
+  const { printable } = result.sheets[0]!;
+  expect(fragments).toHaveLength(1);
+  expect(fragments[0]!.x - printable.x).toBeCloseTo(30, 0);
+  expect(fragments[0]!.y - printable.y).toBeCloseTo(60, 0);
+  expect(fragments[0]!.width).toBeCloseTo(75, 0);
+});
+
+test('measures the box when the page sets its own @page margin, and says so', async () => {
+  const result = await captureHtml('<style>@page{margin:30mm}</style><p>x</p>');
+  expect(result.sheets[0]!.printable.x).toBeCloseTo(85, 0);
+  expect(result.notices).toEqual(['The page sets its own @page margin, so the margins option has no effect.']);
+});
+
+test('reports the scale when wide content shrinks the document', async () => {
+  const result = await captureHtml('<div style="width:900px;height:20px">x</div>');
+  expect(result.scale).toBeGreaterThan(0.7);
+  expect(result.scale).toBeLessThan(0.85);
+});
+
+test('facts come from print styles at the printed width', async () => {
+  const result = await captureHtml(
+    '<style>#a{display:block}@media print{#a{display:none}}@media (min-width:1000px){#b{position:fixed}}</style><p id="a">x</p><p id="b">y</p>',
+  );
+  expect(elementIn(result, '#a').visible).toBe(false);
+  expect(elementIn(result, '#b').position).toBe('static');
+});
+
+test('builds selectors that survive odd ids, utility classes and repeats', async () => {
+  const result = await captureHtml(
+    '<p id="1:a">x</p><div class="md:flex p-4 invoice-card">y</div><section class="notes"><h2>n</h2><h2>m</h2></section><div class="flex p-4">z</div>',
+  );
+  expect(result.elements.slice(2).map((e) => [e.selector, e.group])).toEqual([
+    ['#\\31 \\:a', '#\\31 \\:a'],
+    ['.invoice-card', '.invoice-card'],
+    ['.notes', '.notes'],
+    ['.notes > h2:nth-of-type(1)', '.notes h2'],
+    ['.notes > h2:nth-of-type(2)', '.notes h2'],
+    ['body > div:nth-of-type(2)', 'body > div:nth-of-type(2)'],
+  ]);
+});
+
+test('tells utility classes from names that merely start like one', async () => {
+  const names = ['items', 'top-bar', 'text-block', 'left-panel', 'table-totals'];
+  const utilities = ['items-center', 'top-0', 'text-gray-500', 'mt-4', 'grid-cols-2', 'max-w-3xl', 'bg-white', 'flex-col', 'hover:underline'];
+  const result = await captureHtml([...names, ...utilities].map((name) => `<div class="${name}">x</div>`).join(''));
+  const groups = result.elements.slice(2).map((e) => e.group);
+  expect(groups.slice(0, names.length)).toEqual(names.map((name) => `.${name}`));
+  expect(groups.slice(names.length).every((group) => group.startsWith('body > div'))).toBe(true);
+});
+
+test('a strict CSP does not block the patch or the probe', async () => {
+  const site = await serve((_, response) => {
+    response.setHeader('content-security-policy', "default-src 'none'");
+    response.setHeader('content-type', 'text/html');
+    response.end('<p id="gone">a</p><p id="kept">b</p>');
+  });
+  const result = await open(site.url, '@media print { #gone { display: none } }');
+  expect(elementIn(result, '#gone').visible).toBe(false);
+  expect(elementIn(result, '#kept').fragments).toHaveLength(1);
+  site.close();
+});
+
+test('an HTTP error page is refused', async () => {
+  const site = await serve((_, response) => response.writeHead(404).end('nope'));
+  await expect(open(site.url)).rejects.toThrow(/answered 404/);
+  site.close();
+});
+
+test('a server that is not running is a clear error', async () => {
+  await expect(open('http://127.0.0.1:9/')).rejects.toThrow(/^Could not load http:\/\/127\.0\.0\.1:9\/: /);
+});
