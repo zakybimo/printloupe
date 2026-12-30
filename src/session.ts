@@ -57,11 +57,11 @@ export class Session {
   }
 
   async audit(target: Target, request: AuditRequest, patchCss = ''): Promise<Audit> {
-    const { papers, ...options } = request;
+    const { papers, orientation = 'portrait', margins = 'default' } = request;
     const { browser, engine } = this;
     const renders = await Promise.all(
       papers.map(async (paper): Promise<Render> => {
-        const result = await capture({ browser, engine, target, setup: resolveSetup({ paper, ...options }), patchCss });
+        const result = await capture({ browser, engine, target, setup: resolveSetup({ paper, orientation, margins }), patchCss });
         const { setup, sheets, scale, notices } = result;
         return { capture: result, inspection: { setup, sheets, scale, notices, findings: audit(result) } };
       }),

@@ -1,0 +1,27 @@
+import type { CheckResult, Finding } from '../core/types.js';
+import { countSuffix, describePatch, describeSetup, everyFinding, plural } from './shared.js';
+
+const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ');
+
+export function markdownReport(result: CheckResult): string {
+  const { error, warn } = result.summary;
+  const lines = [`## Print check: ${plural(error, 'error')}, ${plural(warn, 'warning')}`, '', `\`${result.target}\` in ${result.browser}`, ''];
+  const table = (findings: Finding[]) => [
+    '| Severity | Rule | Problem | Selector | Page |',
+    '| --- | --- | --- | --- | --- |',
+    ...findings.map((finding) => {
+      const pages = [...new Set(finding.locations.map(({ page }) => page))].join(', ');
+      return `| ${finding.severity} | \`${finding.rule}\` | ${cell(finding.message)}${countSuffix(finding)} | \`${cell(finding.selector)}\` | ${pages} |`;
+    }),
+    '',
+  ];
+  for (const inspection of result.papers) {
+    lines.push(`### ${describeSetup(inspection)}`, '', ...inspection.notices.map((notice) => `> ${notice}\n`));
+    lines.push(...(inspection.findings.length > 0 ? table(inspection.findings) : ['No problems found.', '']));
+  }
+  if (result.crossPaper.length > 0) lines.push('### Across papers', '', ...table(result.crossPaper));
+  if (result.patch && everyFinding(result).length > 0) {
+    lines.push(describePatch(result)!, '', '<details><summary>Print patch</summary>', '', '```css', result.patch.css.trimEnd(), '```', '', '</details>', '');
+  }
+  return lines.join('\n');
+}

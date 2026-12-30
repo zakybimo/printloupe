@@ -1,0 +1,51 @@
+const PAGE_OPTIONS = `  --paper <list>        a4, letter, legal, thermal. Separate several with commas (default: a4)
+  --landscape           Turn the sheet sideways
+  --margins <size>      none, narrow, default, wide (default: default)
+  --browser <path>      Use this Chromium, Chrome or Edge instead of searching for one`;
+
+const TOPICS = {
+  inspect: `Usage: printloupe [inspect] <url-or-html-file> [options]
+
+Opens the print workbench: real sheets, findings and a patch you can preview.
+
+Options:
+${PAGE_OPTIONS}
+  -w, --watch           Render again when a local file the page uses changes
+  -p, --port <number>   Port to listen on (default: 4747, or the next free one)
+  -o, --open            Open the workbench in your browser
+`,
+  check: `Usage: printloupe check <url-or-html-file> [options]
+
+Audits the printed page and sets the exit code. 0: passed, 1: findings, 2: could not run.
+
+Options:
+${PAGE_OPTIONS}
+  --fail-on <level>     error or warn (default: error)
+  --json                Print the full result as JSON
+  --markdown            Print a report for a pull request comment
+  --html <file>         Write a report with the rendered sheets
+  --pdf <file>          Write the PDF, one file per paper
+`,
+  demo: `Usage: printloupe demo [options]
+
+Opens the workbench with three sample documents that print badly.
+
+Options:
+  --no-open             Do not open a browser
+  -p, --port <number>   Port to listen on (default: 4747, or the next free one)
+  --browser <path>      Use this Chromium, Chrome or Edge instead of searching for one
+`,
+};
+
+export function helpText(topic: keyof typeof TOPICS | null): string {
+  if (topic) return TOPICS[topic];
+  return `printloupe shows how Chromium really prints a page, and what to fix.
+
+Usage:
+  printloupe <url-or-html-file>         Open the print workbench
+  printloupe check <url-or-html-file>   Audit from the terminal or CI
+  printloupe demo                       Try it on three sample documents
+
+Run printloupe <command> --help for the options.
+`;
+}
