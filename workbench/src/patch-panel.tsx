@@ -46,7 +46,7 @@ export function PatchPanel({ base, preview, previewing, onPreviewing, skipped, o
       )}
       {preview.unreadable.length > 0 && (
         <p class="loss" role="alert">
-          This patch leaves text that is hard to read: <code>{selectors(preview.unreadable)}</code>. Give it another colour in your print styles, or leave out the fix that causes it.
+          This patch leaves text or graphics hard to read: <code>{selectors(preview.unreadable)}</code>. Give it another colour in your print styles, or leave out the fix that causes it.
         </p>
       )}
       <fieldset class="fixes">

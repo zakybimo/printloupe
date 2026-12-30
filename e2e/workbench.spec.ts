@@ -417,14 +417,14 @@ test.describe('a local file', () => {
     await cli.stop();
   });
 
-  test('says when the patch leaves text that is hard to read', async ({ page }) => {
+  test('says when the patch leaves text or graphics hard to read', async ({ page }) => {
     const folder = await mkdtemp(join(tmpdir(), 'printloupe-unreadable-'));
     const css = '.art{position:absolute;inset:0;height:1000px;background:#111}.over{position:relative;color:#fff}';
     await writeFile(join(folder, 'a.html'), `<!doctype html><html lang="en"><title>t</title><style>${css}</style><div class="art"></div><p class="over">TOTAL 900</p>`);
     const cli = await startCli(['inspect', join(folder, 'a.html')]);
     await open(page, cli.url);
     const patch = page.getByRole('region', { name: 'Print patch' });
-    await expect(patch.getByRole('alert')).toContainText('This patch leaves text that is hard to read: .over');
+    await expect(patch.getByRole('alert')).toContainText('This patch leaves text or graphics hard to read: .over');
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await patch.getByRole('checkbox', { name: /Large dark surface/ }).uncheck();
     await ready(page);
