@@ -376,5 +376,7 @@ export function paintProbe(): void {
     const id = index + 1;
     inline.setProperty('background', `rgb(${id >> 16} ${(id >> 8) & 255} ${id & 255})`, 'important');
     inline.setProperty('print-color-adjust', 'exact', 'important');
+    // An image or canvas covers its background, so its content moves out of its box.
+    inline.setProperty('object-position', '-99999px 0', 'important');
   });
 }

@@ -222,3 +222,10 @@ test('a page that crashes Chromium ends in a clear error', async () => {
   cdp.send('Page.crash').catch(() => {});
   await failure;
 });
+
+test('locates pictures, although their content covers their background', async () => {
+  const opaque = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+  const result = await captureHtml(`<img id="photo" width="200" height="40" src="${opaque}"><canvas id="chart" width="100" height="40"></canvas><script>document.querySelector("canvas").getContext("2d").fillRect(0, 0, 100, 40)</script>`);
+  expect(elementIn(result, '#photo').fragments).toMatchObject([{ page: 1, width: 150, height: 30 }]);
+  expect(elementIn(result, '#chart').fragments).toMatchObject([{ page: 1, width: 75, height: 30 }]);
+});
