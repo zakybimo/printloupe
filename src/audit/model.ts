@@ -27,6 +27,8 @@ export function toFindings(rule: RuleId, hits: Hit[]): Finding[] {
   }
   return [...groups].map(([selector, members]) => {
     const lead = members.reduce((a, b) => (SEVERITIES.indexOf(b.severity) < SEVERITIES.indexOf(a.severity) ? b : a));
+    const fix = lead.fix?.filter(({ selector }) => !selector.includes('>>>')) ?? [];
+    const walledOff = lead.fix !== null && fix.length < lead.fix.length;
     return {
       id: `${rule}:${selector}`,
       rule,
@@ -36,8 +38,8 @@ export function toFindings(rule: RuleId, hits: Hit[]): Finding[] {
       evidence: lead.evidence,
       count: members.length,
       locations: joinNeighbours(members.flatMap((hit) => hit.locations)),
-      fix: lead.fix,
-      advice: lead.advice,
+      fix: fix.length > 0 ? fix : null,
+      advice: walledOff ? `${lead.advice} A patch cannot reach into a shadow root, so this rule belongs in the component's own styles.` : lead.advice,
     };
   });
 }
@@ -75,6 +77,9 @@ export function uniqueSelector(elements: ElementFacts[], index: number): string 
   const { group, alone, step, parent } = elements[index]!;
   return alone || parent < 0 ? group : `${uniqueSelector(elements, parent)} > ${step}`;
 }
+
+/** The value makes the page end there. Values such as `avoid-page` and `column` do not. */
+export const isForcedBreak = (value: string): boolean => /^(?:page|left|right|recto|verso|always|all)$/.test(value);
 
 /** Something a reader would see, in the normal flow of the document. */
 export function isContent({ elements, fragments }: Capture, index: number): boolean {

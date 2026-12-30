@@ -1,7 +1,7 @@
 import type { Capture } from '../browser/captured.js';
 import type { CssRule } from '../core/types.js';
 import { contentExtent } from '../pdf/raster.js';
-import { hasAncestor, isContent, percent, points, selectorFor, wholeSheet, type Hit } from './model.js';
+import { hasAncestor, isContent, isForcedBreak, percent, points, selectorFor, wholeSheet, type Hit } from './model.js';
 
 const ALMOST_EMPTY = 0.05;
 
@@ -47,7 +47,7 @@ function findCauses(capture: Capture, last: number): { index: number; rule: CssR
   const stretched = indexes.filter((i) => elements[i]!.stretched && (reaches(i) || i < 2));
   if (stretched.length > 0) return causes(stretched, { height: 'auto', 'min-height': '0' });
 
-  const forced = indexes.findLast((i) => /page|left|right|recto|verso/.test(elements[i]!.breakAfter));
+  const forced = indexes.findLast((i) => isForcedBreak(elements[i]!.breakAfter));
   if (forced !== undefined && !contentAfter(capture, forced)) return causes([forced], { 'break-after': 'auto' });
 
   const spacer = indexes.find((i) => {

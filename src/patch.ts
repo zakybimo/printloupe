@@ -9,7 +9,6 @@ export function buildPatch(findings: Finding[], ids?: string[]): string {
   for (const finding of findings) {
     if (ids && !ids.includes(finding.id)) continue;
     for (const { selector, declarations } of finding.fix ?? []) {
-      if (selector.includes('>>>')) continue;
       const merged = bySelector.get(selector) ?? new Map<string, string>();
       for (const [property, value] of Object.entries(declarations)) merged.set(property, value);
       bySelector.set(selector, merged);

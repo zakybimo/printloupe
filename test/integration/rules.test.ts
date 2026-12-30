@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { paperSizeParity } from '../../src/audit/paper-size-parity.js';
 import { findings } from '../helpers/findings.js';
 import { useChromium } from '../helpers/chromium.js';
 
@@ -152,6 +153,13 @@ describe('orphan-heading', () => {
     expect(findings(await captureHtml(html), 'orphan-heading')).toEqual([]);
   });
 
+  test('a heading whose own break rule is ignored gets other advice', async () => {
+    const html = `${reset}${spacer(PAGE - 30)}<div><h2 style="break-after:avoid">Payment</h2><div style="height:10px"></div></div><p>a<br>b<br>c<br>d</p>`;
+    const [finding] = findings(await captureHtml(html), 'orphan-heading');
+    expect(finding!.fix).toBeNull();
+    expect(finding!.advice).toContain('break-after: avoid is set but had no effect');
+  });
+
   test('a heading that ends the document is not an orphan', async () => {
     expect(findings(await captureHtml('<p>x</p><h2>Fin</h2>'), 'orphan-heading')).toEqual([]);
   });
@@ -256,6 +264,33 @@ describe('fixed-chrome-leak', () => {
   test('chrome hidden for print and sticky table headers are quiet', async () => {
     const html = '<style>@media print{nav{display:none}}</style><nav>Menu</nav><table><thead><tr><th style="position:sticky;top:0">A</th></tr></thead></table>';
     expect(findings(await captureHtml(html), 'fixed-chrome-leak')).toEqual([]);
+  });
+});
+
+describe('paper-size-parity', () => {
+  const parity = async (lines: number) => {
+    const html = `${reset}${'<p>line</p>'.repeat(lines)}`;
+    return paperSizeParity(await Promise.all([captureHtml(html), captureHtml(html, { paper: 'letter' })]));
+  };
+
+  test('a page that only fits A4 is reported', async () => {
+    expect((await parity(51)).map((f) => f.message)).toEqual(['1 page on A4 but 2 on US Letter']);
+  });
+
+  test('the same number of pages is quiet, even when they break elsewhere', async () => {
+    expect(await parity(40)).toEqual([]);
+    expect(await parity(80)).toEqual([]);
+  });
+});
+
+describe('inside a shadow root', () => {
+  test('the finding explains why there is no patch', async () => {
+    const html = '<site-menu><template shadowrootmode="open"><nav>Menu</nav></template></site-menu><p>x</p>';
+    const page = '<script>const t=document.querySelector("template");if(t){const h=t.parentElement;h.attachShadow({mode:"open"}).append(t.content);t.remove()}</script>';
+    const [finding] = findings(await captureHtml(html + page), 'fixed-chrome-leak');
+    expect(finding).toMatchObject({ selector: 'body > site-menu >>> nav', fix: null });
+    expect(finding!.advice).toContain('Hide interface elements');
+    expect(finding!.advice).toContain('shadow root');
   });
 });
 

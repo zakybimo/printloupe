@@ -47,7 +47,3 @@ test('only the chosen findings are included', () => {
   expect(buildPatch(all, ['b'])).not.toContain('.a');
   expect(buildPatch(all, [])).toBe('');
 });
-
-test('elements inside shadow roots cannot be patched from the page', () => {
-  expect(buildPatch([finding('a', [{ selector: 'my-app >>> div', declarations: { display: 'none' } }])])).toBe('');
-});
