@@ -15,6 +15,8 @@ interface Props {
   onChange(patch: Partial<Choices>): void;
   backgrounds: boolean;
   onBackgrounds(on: boolean): void;
+  grayscale: boolean;
+  onGrayscale(on: boolean): void;
   markers: boolean;
   onMarkers(on: boolean): void;
   loupe: boolean;
@@ -75,6 +77,10 @@ export function Toolbar(props: Props) {
       <label class="field" title={hint('Browsers print without backgrounds by default', 'B')}>
         <input type="checkbox" checked={props.backgrounds} onChange={(event) => props.onBackgrounds(event.currentTarget.checked)} />
         Background graphics
+      </label>
+      <label class="field" title={hint('See it as a black and white laser printer would print it', 'G')}>
+        <input type="checkbox" checked={props.grayscale} onChange={(event) => props.onGrayscale(event.currentTarget.checked)} />
+        Grayscale
       </label>
       <label class="field">
         <input type="checkbox" checked={props.markers} onChange={(event) => props.onMarkers(event.currentTarget.checked)} />

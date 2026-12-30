@@ -3,6 +3,7 @@ const KEYS: [keys: string[], action: string][] = [
   [['j', 'k'], 'next and previous finding'],
   [['l'], 'loupe'],
   [['b'], 'background graphics'],
+  [['g'], 'grayscale'],
   [['p'], 'preview with patch'],
 ];
 

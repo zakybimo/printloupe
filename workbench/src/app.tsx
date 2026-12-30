@@ -26,6 +26,7 @@ export function App() {
   const [revision, setRevision] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [backgrounds, setBackgrounds] = useState(true);
+  const [grayscale, setGrayscale] = useState(false);
   const [markers, setMarkers] = useState(true);
   const [loupe, setLoupe] = useState(false);
   // Null follows the width of the stage.
@@ -134,6 +135,7 @@ export function App() {
         select(findings[next]!.id);
       } else if (event.key === 'l') setLoupe((on) => !on);
       else if (event.key === 'b') setBackgrounds((on) => !on);
+      else if (event.key === 'g') setGrayscale((on) => !on);
       else if (event.key === 'p' && preview) setPreviewing((on) => !on);
     };
     addEventListener('keydown', onKey);
@@ -207,6 +209,8 @@ export function App() {
           onChange={change}
           backgrounds={backgrounds}
           onBackgrounds={setBackgrounds}
+          grayscale={grayscale}
+          onGrayscale={setGrayscale}
           markers={markers}
           onMarkers={setMarkers}
           loupe={loupe}
@@ -220,7 +224,7 @@ export function App() {
         />
       )}
       <div class="bench">
-        <main class="stage" ref={stage} aria-busy={busy} tabIndex={0} aria-label="Printed sheets">
+        <main class={grayscale ? 'stage grayscale' : 'stage'} ref={stage} aria-busy={busy} tabIndex={0} aria-label="Printed sheets">
           {error ? (
             <div class="message" role="alert">
               <h2>This page could not be rendered</h2>

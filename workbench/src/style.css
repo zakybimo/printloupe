@@ -103,6 +103,7 @@ select, .toolbar button { border-radius: 4px; }
 /* The sheet is the only physical object on screen, so it is the only thing that casts a shadow. */
 .sheet { position: relative; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 8px 20px rgb(0 0 0 / .16); }
 .sheet img { display: block; width: 100%; height: 100%; }
+.grayscale :is(.sheet img, .lens-layer) { filter: grayscale(1); }
 figcaption { position: absolute; left: 0; right: 0; bottom: -2px; text-align: center; font-size: 12px; pointer-events: none; }
 .printable { position: absolute; outline: 1px dashed #6f6f6f; pointer-events: none; }
 .drawing { position: absolute; inset: 0; display: grid; place-items: center; color: #575757; }
@@ -180,7 +181,12 @@ pre { max-height: 300px; margin: 12px 0; padding: 12px; overflow: auto; backgrou
 .message p { margin: 8px 0 16px; overflow-wrap: anywhere; }
 .message h2 { font-size: 20px; }
 
-@media (max-width: 1350px) {
+/* One row down to 1280px, where it needs room for every control. */
+@media (max-width: 1450px) {
+  .toolbar { column-gap: 8px; }
+  .segments span, .toolbar button, select { padding: 0 7px; }
+}
+@media (max-width: 1360px) {
   .outline { display: none; }
 }
 @media (max-width: 960px) {
