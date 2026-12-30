@@ -9,7 +9,7 @@ import { fitZoom, Sheets } from './sheets.js';
 import { chooseTheme, currentTheme } from './theme.js';
 import { Toolbar } from './toolbar.js';
 
-const ZOOMS = [0.4, 0.5, 0.65, 0.8, 1, 1.25, 1.6, 2];
+const ZOOMS = [0.25, 0.4, 0.5, 0.65, 0.8, 1, 1.25, 1.6, 2];
 
 export function App() {
   const [state, setState] = useState<WorkbenchState | null>(null);
@@ -121,6 +121,11 @@ export function App() {
   const zoom = chosenZoom ?? (shown && stageWidth > 0 ? fitZoom(shown, stageWidth) : 0.6);
   const larger = ZOOMS.find((step) => step > zoom + 0.01);
   const smaller = ZOOMS.findLast((step) => step < zoom - 0.01);
+  const title = state?.documents.find(({ slug }) => slug === choices?.doc)?.title;
+  useEffect(() => {
+    if (title) document.title = `${title}, printloupe`;
+  }, [title]);
+
   const nextTheme = theme === 'dark' ? 'light' : 'dark';
   const single = state?.documents.length === 1 ? state.documents[0] : undefined;
 

@@ -13,7 +13,9 @@ export function FindingsPanel({ findings, selected, onSelect }: Props) {
   const open = findings.filter(({ cleared }) => !cleared);
   return (
     <section aria-label="Findings">
-      <h2>{heading(open)}</h2>
+      <div role="status">
+        <h2>{heading(open)}</h2>
+      </div>
       {findings.length === 0 && <p class="quiet">Pages break cleanly, nothing is cut off, and no interface elements reach the paper.</p>}
       <ol class="findings">
         {findings.map((finding, index) => {

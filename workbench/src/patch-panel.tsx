@@ -60,6 +60,9 @@ export function PatchPanel({ base, preview, previewing, onPreviewing, skipped, o
           <button type="button" class="strong" onClick={copy}>
             {copied === 'done' ? 'Copied' : 'Copy CSS'}
           </button>
+          <span class="hidden" role="status">
+            {copied === 'done' && 'Copied the CSS'}
+          </span>
           {copied === 'failed' && <p role="alert">The browser blocked the clipboard. Select the CSS above and copy it.</p>}
         </>
       ) : (

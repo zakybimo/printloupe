@@ -34,7 +34,7 @@ One fresh browser page per paper configuration:
 5. Restore the viewport, paint the probe colours, print again, and read the fragments.
 6. Run the rules over facts, fragments and page pixels.
 
-If the probe PDF has a different page count from the real one, a script reacted to the resize. The result is marked `approximate` and the UI and reports say so.
+If the probe PDF has a different page count from the real one, a script reacted to the resize. The result carries a notice that finding positions are approximate, and the UI and reports show it.
 
 ## Rules
 
@@ -42,11 +42,11 @@ If the probe PDF has a different page count from the real one, a script reacted 
 | --- | --- | --- |
 | `trailing-blank-page` | error | Last page has no ink outside repeated fixed elements, or its content covers 5% or less of the printable height |
 | `horizontal-overflow` | error, or warn when Chromium shrinks to fit | Fragment past the printable right edge, element missing from the PDF, clipped scroll container, or scale below 100% |
-| `split-element` | error for rows, figures and signature blocks; warn for cards | Fragments on two pages although the element fits on one |
+| `split-element` | error for rows, figures and signature blocks; warn for cards | Fragments on two pages although the element takes up at most 60% of one |
 | `orphan-heading` | warn | Heading's last fragment is on an earlier page than the next content |
 | `missing-thead-repeat` | warn | Body rows on a page where no header fragment was painted |
 | `background-loss` | warn | Pixels under the element change between the two PDFs |
-| `fixed-chrome-leak` | warn | Fixed, sticky, navigation or button elements painted in the PDF, with overlaps counted |
+| `fixed-chrome-leak` | warn, or info for a fixed element that covers nothing and is not interactive | Fixed, sticky, navigation or button elements painted in the PDF, with overlaps counted |
 | `paper-size-parity` | warn from one page to several, otherwise info | A4 and Letter page counts |
 | `dark-ink-bomb` | warn | 35% or more of a page's pixels are dark and an element's CSS background is the cause |
 

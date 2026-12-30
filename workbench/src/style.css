@@ -99,15 +99,14 @@ select, .toolbar button { border-radius: 4px; }
     var(--inset) 100%, 0 calc(100% - var(--inset)),
     calc(100% - var(--inset)) 100%, 100% calc(100% - var(--inset));
   position: relative;
-  max-width: 100%;
 }
 /* The sheet is the only physical object on screen, so it is the only thing that casts a shadow. */
-.sheet { position: relative; max-width: 100%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 8px 20px rgb(0 0 0 / .16); }
+.sheet { position: relative; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 8px 20px rgb(0 0 0 / .16); }
 .sheet img { display: block; width: 100%; height: 100%; }
 figcaption { position: absolute; left: 0; right: 0; bottom: -2px; text-align: center; font-size: 12px; pointer-events: none; }
 .printable { position: absolute; outline: 1px dashed #6f6f6f; pointer-events: none; }
 .drawing { position: absolute; inset: 0; display: grid; place-items: center; color: #575757; }
-.absent { display: grid; place-items: center; max-width: 100%; margin: 18px; padding: 16px; text-align: center; border: 1px dashed var(--ink); }
+.absent { display: grid; place-items: center; margin: 18px; padding: 16px; text-align: center; border: 1px dashed var(--ink); }
 
 /* Marks sit on white paper in both themes, so they always use the light inks. */
 .mark { --tone: #b3005a; position: absolute; min-width: 6px; min-height: 6px; padding: 0; border: 0; background: none; outline: 1.5px solid var(--tone); outline-offset: 1px; box-shadow: 0 0 0 1px #fff, 0 0 0 3.5px #fff; }
@@ -142,10 +141,9 @@ figcaption { position: absolute; left: 0; right: 0; bottom: -2px; text-align: ce
 .glyph { display: grid; place-items: center; grid-row: span 3; align-self: start; width: 22px; height: 20px; font-size: 11px; font-weight: 700; color: var(--panel); background: var(--magenta); }
 .glyph.warn { height: 22px; padding-top: 6px; background: var(--yellow); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .glyph.info { height: 22px; background: var(--cyan); border-radius: 50%; }
-.cleared .glyph { opacity: .6; }
+.cleared .glyph { background: var(--quiet); }
 .detail { display: grid; gap: 6px; padding: 0 16px 12px 50px; background: var(--raised); }
 .patch { margin-top: 28px; }
-.patch.quiet { margin-top: 28px; }
 .patch > .field { margin-top: 6px; font-weight: 600; }
 .counts { list-style: none; color: var(--quiet); }
 .fixes { margin-top: 14px; }
@@ -167,7 +165,7 @@ pre { max-height: 300px; margin: 12px 0; padding: 12px; overflow: auto; backgrou
 @media (max-width: 960px) {
   body { height: auto; min-height: 100dvh; }
   .bench { grid-template-columns: minmax(0, 1fr); }
-  .stage { overflow: visible; padding: 12px; }
+  .stage { overflow: auto hidden; padding: 12px; }
   .papers-compared { grid-template-columns: minmax(0, 1fr); }
   .panel { border-left: 0; }
   .actions, .zoom { margin-left: 0; }

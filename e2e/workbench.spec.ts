@@ -228,11 +228,32 @@ for (const theme of ['light', 'dark'] as const) {
     await finding(page, 'Table row is cut').click();
     await expect(page.getByRole('region', { name: 'Print patch' }).locator('pre')).toBeVisible();
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.getByRole('checkbox', { name: 'Preview with patch' }).check();
+    await expect(page.getByText('Cleared by the patch').first()).toBeVisible();
+    await ready(page);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     expect(problems).toEqual([]);
   });
 }
+
+test('names the document in the tab and announces results and copying', async ({ page, demo, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page, demo);
+  await expect(page).toHaveTitle('Invoice, printloupe');
+  await expect(page.getByRole('status').filter({ hasText: '2 errors, 2 warnings' })).toBeVisible();
+  await page.getByRole('button', { name: 'Copy CSS' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toBeAttached();
+});
+
+test('reflows on a 320px screen, as at high zoom', async ({ page, demo }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const sample of ['Invoice', 'Analytics report']) {
+    await open(page, demo, sample);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+});
 
 test('fits a phone, with targets large enough to tap', async ({ browser, demo }) => {
   const context = await browser.newContext({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true });
@@ -243,6 +264,15 @@ test('fits a phone, with targets large enough to tap', async ({ browser, demo })
     nodes.filter((node) => node.getBoundingClientRect().height < 44).map((node) => node.outerHTML.slice(0, 90)),
   );
   expect(small).toEqual([]);
+
+  const width = () => page.locator('.sheet').first().evaluate((node) => node.getBoundingClientRect().width);
+  const fitted = await width();
+  expect(fitted).toBeGreaterThan(300);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(width).toBeGreaterThan(fitted);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.getByRole('button', { name: 'Zoom out' }).click();
+  await expect.poll(width).toBeLessThan(fitted * 1.05);
   await context.close();
 });
 

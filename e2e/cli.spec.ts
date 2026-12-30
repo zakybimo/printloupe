@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { CheckResult } from '../src/core/types.js';
 import { runCli, startCli } from './cli-process.js';
@@ -61,4 +63,16 @@ test('the published types stand on their own', () => {
   visit(join('dist', 'index.d.ts'));
   expect(seen.size).toBeGreaterThan(3);
   expect([...packages]).toEqual([]);
+});
+
+test('the HTML report is accessible, fits a phone and prints cleanly itself', async ({ page }) => {
+  const report = join(await mkdtemp(join(tmpdir(), 'printloupe-report-')), 'report.html');
+  await runCli(['check', 'samples/report.html', '--paper', 'a4,letter', '--html', report]);
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto(pathToFileURL(report).href);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const own = await runCli(['check', report, '--fail-on', 'warn']);
+  expect(own.out).toContain('No print problems found.');
+  expect(own.code).toBe(0);
 });

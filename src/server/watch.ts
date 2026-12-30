@@ -3,10 +3,7 @@ import { basename, dirname } from 'node:path';
 
 const SETTLE_MS = 80;
 
-/**
- * Reports changes to individual files. It watches their folders, because many editors save by
- * replacing the file, which ends a watch on the file itself.
- */
+/** Watches the folders of its files, because many editors save by replacing the file. */
 export class FileWatcher {
   private readonly folders = new Map<string, { watcher: FSWatcher; names: Set<string> }>();
   private timer: NodeJS.Timeout | undefined;

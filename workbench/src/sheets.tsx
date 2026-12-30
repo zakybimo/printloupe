@@ -10,8 +10,10 @@ const NAMES = { a4: 'A4', letter: 'US Letter', legal: 'US Legal', thermal: 'Ther
 const PX_PER_PT = 4 / 3;
 /** Pixels per point the server is asked for. A few fixed steps keep the images cacheable. */
 const RESOLUTIONS = [1, 1.5, 2, 3, 4];
-/** Space that crop marks and gaps take around two sheets standing side by side. */
-const PAIR_GUTTER = 2 * 36 + 24;
+/** Space that the crop marks take on both sides of a sheet. */
+const CROP_MARKS = 36;
+/** Below this, two sheets next to each other would be too small to read. */
+const PAIR_WIDTH = 700;
 
 interface Props {
   view: View;
@@ -74,7 +76,7 @@ function Sheet({ view, inspection, sheet, findings, backgrounds, markers, loupe,
   return (
     <figure class="mount">
       <div class="sheet" style={sheetSize(sheet, zoom)}>
-        <img src={url(resolution)} width={Math.round(sheet.widthPt)} height={Math.round(sheet.heightPt)} alt={`Page ${page} as printed on ${NAMES[paper]}`} decoding="async" onLoad={() => setLoaded(true)} />
+        <img src={url(resolution)} width={Math.round(sheet.widthPt)} height={Math.round(sheet.heightPt)} alt={`Page ${page} as printed on ${NAMES[paper]}`} decoding="async" fetchpriority={page === 1 ? 'high' : undefined} onLoad={() => setLoaded(true)} />
         {!loaded && <p class="drawing">Drawing page {page}</p>}
         {markers && <span class="printable" style={share(printable, sheet)} />}
         {markers &&
@@ -103,8 +105,9 @@ function Sheet({ view, inspection, sheet, findings, backgrounds, markers, loupe,
 /** The zoom at which two of these sheets, or one on a narrow screen, fill the stage. */
 export function fitZoom({ papers }: View, stageWidth: number): number {
   const widths = papers.map(({ sheets }) => sheets[0]!.widthPt * PX_PER_PT);
+  if (stageWidth < PAIR_WIDTH) return Math.min(1, (stageWidth - CROP_MARKS) / Math.max(...widths));
   const pair = widths.length > 1 ? widths[0]! + widths[1]! : widths[0]! * 2;
-  return Math.min(1, (stageWidth - PAIR_GUTTER) / pair);
+  return Math.min(1, (stageWidth - 2 * CROP_MARKS - 24) / pair);
 }
 
 function sheetSize({ widthPt, heightPt }: SheetInfo, zoom: number) {

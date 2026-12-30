@@ -1,7 +1,4 @@
-/**
- * Functions that run inside the audited page. Playwright serialises them, so each one has to be
- * self-contained: no imports and no references to anything outside its own body.
- */
+// Playwright serialises these functions into the audited page, so none may use anything outside its own body.
 
 export type Rgba = [r: number, g: number, b: number, a: number];
 
@@ -247,10 +244,8 @@ export function collectFacts(limit: number): { elements: ElementFacts[]; overflo
   return { elements, total, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
 }
 
-/**
- * Gives element n the background colour n + 1. Backgrounds never move a page break.
- * The root and body are left out because their background fills the whole sheet.
- */
+// Gives element n the background colour n + 1. Backgrounds never move a page break.
+// The root and body are left out because their background fills the whole sheet.
 export function paintProbe(): void {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(
