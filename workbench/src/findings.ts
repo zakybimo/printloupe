@@ -9,6 +9,8 @@ export interface ListedFinding extends Omit<Finding, 'locations'> {
   /** Reported without the patch and gone with it. */
   cleared: boolean;
   places: Place[];
+  /** Where it is without the patch. */
+  before: Place[];
 }
 
 const ORDER = { error: 0, warn: 1, info: 2 };
@@ -16,16 +18,18 @@ const ORDER = { error: 0, warn: 1, info: 2 };
 /** One entry per problem across all papers. With a preview, places come from the patched render. */
 export function mergeFindings(base: View, preview: View | null): ListedFinding[] {
   const listed = new Map<string, ListedFinding>();
-  for (const { finding } of placed(base)) {
+  for (const { finding, places } of placed(base)) {
     const known = listed.get(finding.id);
+    const before = [...(known?.before ?? []), ...places];
+    if (known) known.before = before;
     if (!known || ORDER[finding.severity] < ORDER[known.severity]) {
       const { locations: _, ...rest } = finding;
-      listed.set(finding.id, { ...rest, cleared: preview !== null, places: [] });
+      listed.set(finding.id, { ...rest, cleared: preview !== null, places: [], before });
     }
   }
   for (const { finding, places } of placed(preview ?? base)) {
     const { locations: _, ...rest } = finding;
-    const entry = listed.get(finding.id) ?? { ...rest, cleared: false, places: [] };
+    const entry = listed.get(finding.id) ?? { ...rest, cleared: false, places: [], before: [] };
     entry.cleared = false;
     entry.places.push(...places);
     listed.set(finding.id, entry);

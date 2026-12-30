@@ -230,7 +230,7 @@ export function App() {
               </button>
             </div>
           ) : shown ? (
-            <Sheets view={shown} findings={findings} backgrounds={backgrounds} markers={markers} loupe={loupe} zoom={zoom} selected={selected} onSelect={select} attempt={attempt} onMissing={renderMissing} />
+            <Sheets view={shown} before={null} findings={findings} backgrounds={backgrounds} markers={markers} loupe={loupe} zoom={zoom} selected={selected} onSelect={select} attempt={attempt} onMissing={renderMissing} />
           ) : (
             <p class="message" role="status">
               Printing the page in Chromium

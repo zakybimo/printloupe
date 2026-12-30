@@ -29,3 +29,9 @@ test('a preview marks cleared problems and adds the ones it caused', () => {
     ['c', false, [1]],
   ]);
 });
+
+test('a finding keeps the places it has without the patch, for the left side of a comparison', () => {
+  const base: View = { id: 'v', papers: [paper('a4', [finding('a', 'error', 1), finding('b', 'warn', 1)])], crossPaper: [] };
+  const preview: View = { id: 'p', papers: [paper('a4', [finding('b', 'warn', 2), finding('c', 'warn', 1)])], crossPaper: [] };
+  expect(mergeFindings(base, preview).map((f) => [f.id, f.before.map((p) => p.page)])).toEqual([['a', [1]], ['b', [1]], ['c', []]]);
+});
