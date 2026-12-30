@@ -64,7 +64,7 @@ h1 { font-size: 17px; font-weight: 750; letter-spacing: -.02em; }
 .segments input:checked + span, .toolbar button[aria-pressed="true"] { color: var(--on-cyan); background: var(--cyan); border-color: var(--cyan); }
 .segments input:focus-visible + span { position: relative; z-index: 1; outline: 2px solid var(--cyan); outline-offset: 2px; }
 .segments:disabled span, .toolbar button:disabled { color: var(--quiet); background: var(--panel); border-style: dashed; }
-.segments:disabled input:checked + span { background: var(--panel); border-color: var(--edge); }
+.segments:disabled input:checked + span { color: var(--quiet); background: var(--panel); border-color: var(--edge); }
 .outline { display: block; border: 1.5px solid currentColor; }
 .outline + .outline { margin-left: -5px; }
 .field { display: flex; align-items: center; gap: 7px; min-height: 30px; }

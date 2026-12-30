@@ -73,6 +73,9 @@ test('a thermal roll cannot be turned sideways', async ({ page, demo }) => {
   await open(page, demo);
   await page.getByRole('radio', { name: 'Thermal 80mm' }).check({ force: true });
   await expect(page.getByRole('radio', { name: 'Landscape' })).toBeDisabled();
+  // axe skips disabled controls, but people still read them.
+  const colors = (name: string) => page.getByRole('radio', { name }).evaluate((input) => getComputedStyle(input.nextElementSibling!).color);
+  expect(await colors('Portrait')).toBe(await colors('Landscape'));
 });
 
 test('turning background graphics off removes the badge colour', async ({ page, demo }) => {
