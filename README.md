@@ -98,7 +98,7 @@ jobs:
 | `background-loss` | warn | A background carries meaning and disappears when background graphics are off |
 | `fixed-chrome-leak` | warn, info | Fixed bars, navigation or buttons are printed. Info for a fixed element that covers nothing, unless it is a button or another control |
 | `paper-size-parity` | warn, info | A4 and Letter need a different number of pages. A warning if one of them fits on a single page |
-| `dark-ink-bomb` | warn | A dark surface covers 35% or more of a page |
+| `dark-ink-bomb` | warn | At least 35% of a page prints dark, and a dark surface that covers at least 20% of the sheet is part of the cause |
 
 Every rule except `missing-thead-repeat` for tables with no `<thead>` can produce CSS. That one needs a markup change, and printloupe says so. Fixes are left out when the page already sets the property and Chromium ignores it.
 
@@ -117,7 +117,8 @@ printloupe never guesses where a page break falls. It prints your page several t
 - Only Chromium. Firefox and Safari break pages differently.
 - Content inside iframes is printed but not audited. Problems inside shadow roots are reported without a patch.
 - Pages that need a login have to be reachable by the headless browser, for example through a local preview build.
-- printloupe checks that a patch hides nothing and leaves no text hard to read, and says so if it does. A photo or a strong gradient behind the text can fool that check, so look at the sheets.
+- printloupe checks that a patch hides nothing and leaves no text or graphics hard to read, and says so if it does. A photo or a strong gradient behind the text can fool that check, so look at the sheets.
+- It can darken text, generated content, form values and SVG labels. The lines and shapes of an SVG, a canvas and images keep their colours, so a light chart may need print colours of its own.
 - A patch is a starting point. It uses the selectors it finds, so move the rules to where they belong in your stylesheet.
 
 ## From Node

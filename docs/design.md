@@ -27,7 +27,7 @@ A spike against Chromium 160 confirmed approach 3 and found four behaviours the 
 
 One fresh browser page per paper configuration:
 
-1. Load the target. For a preview, append the patch as the last stylesheet.
+1. Load the target with transitions switched off, and move animations that end to their last frame. For a preview, append the patch as the last stylesheet.
 2. Print with background graphics on, then off. These two PDFs are what the user sees and downloads.
 3. Print the sentinels to learn the printable box and scale.
 4. Set the viewport to the printable size under print media and record facts about every element.
@@ -43,20 +43,20 @@ If the probe PDF has a different page count from the real one, a script reacted 
 | `trailing-blank-page` | error | Last page has no ink outside repeated fixed elements, or its content covers 5% or less of the printable height |
 | `horizontal-overflow` | error, or warn when Chromium shrinks to fit | Fragment past the printable right edge, element missing from the PDF, clipped scroll container, or scale below 100% |
 | `split-element` | error for rows, figures and signature blocks; warn for cards | Fragments on two pages although the element takes up at most 60% of one, whatever its kind. A cut card stands for the cards and figures inside it. A row or signature block in it is reported as well, as its own error |
-| `orphan-heading` | warn | Heading's last fragment is on an earlier page than the next content, and the author asked for no page break between them |
+| `orphan-heading` | warn | Heading's last fragment is on an earlier page than the next content, and the author asked for no page break between them, with a break property or another named page |
 | `missing-thead-repeat` | warn | Body rows on a page where no header fragment was painted |
 | `background-loss` | warn | Pixels under the element change between the two PDFs |
 | `fixed-chrome-leak` | warn, or info for a fixed element that covers nothing and is not interactive | Fixed, sticky, navigation or button elements painted in the PDF, with overlaps counted |
 | `paper-size-parity` | warn from one page to several, otherwise info | A4 and Letter page counts |
-| `dark-ink-bomb` | warn | 35% or more of a page's pixels are dark and an element's background colour or gradient is the cause |
+| `dark-ink-bomb` | warn | 35% or more of a page's pixels are dark, and an element with a dark background colour or gradient covers at least 20% of the sheet. The page background counts as the whole sheet |
 
 Findings are grouped by rule and selector, with one location per fragment.
 
-A fix that hides an element or undoes its layout uses a shared selector only when every match has the problem. Otherwise it names the tag with the class, or the path to that one element. The same goes for every colour the `dark-ink-bomb` fix sets: text on a surface that turns white becomes dark when it would fall below 4.5:1, also when it takes its colour from a wrapper, and a badge that keeps its background keeps its text colour. Elements inside a shadow root get advice and no fix, because a page stylesheet cannot reach them.
+A fix that hides an element or undoes its layout uses a shared selector only when every match has the problem or no box at all. Otherwise it names the tag with the class, or the path to that one element. The same goes for every colour the `dark-ink-bomb` fix sets: text on a surface that turns white becomes dark when it would fall below 4.5:1, also when it takes its colour from a wrapper, and a badge that keeps its background keeps its text colour. Generated content and SVG labels follow the same rules, and a label on a shape of its own keeps its colour. Elements inside a shadow root get advice and no fix, because a page stylesheet cannot reach them.
 
 ## Verifying the patch
 
-`check` and the workbench print the page again with the patch. The summary says how many findings are cleared, which problems only exist with the patch, which content printed before and is now missing, and which text the patch makes hard to read. That last check compares the colour of the text with the pixels printed around it, and reports a contrast below 4.5:1 that was clearly better before. The summary says "all of them" only when nothing was added, lost or made unreadable. Interface elements that the audit asked to hide do not count as lost.
+`check` and the workbench print the page again with the patch. The summary says how many findings are cleared, which problems only exist with the patch, which content printed before and is now missing, and which text or graphics the patch makes hard to read. For text, form values, generated content and SVG labels, that last check compares the colour with the pixels printed around it, or with a background of its own, and reports a contrast below 4.5:1 that was clearly better before. For an SVG, canvas, image, video or frame it compares the printed pixels before and after, and reports parts that stood out and now sink into the new background. Thin strokes in a canvas or image may be letters, so they need 2.5:1. Lines in an SVG need 1.6:1 and wide shapes 1.3:1, so a bright chart on white is not reported. The summary says "all of them" only when nothing was added, lost or made unreadable. Interface elements that the audit asked to hide do not count as lost.
 
 ## Decisions
 
@@ -68,8 +68,8 @@ A fix that hides an element or undoes its layout uses a shared selector only whe
 - **Exit codes:** 0 pass, 1 findings at or above `--fail-on` (default `error`), 2 usage or runtime failure.
 - **Server:** binds to `127.0.0.1`, rejects foreign `Host` headers and requests from other sites, and never accepts a target from a request. A link from another site may still open the workbench page. `pnpm dev:ui` passes on requests from its own page only, and leaves any other origin for the server to refuse.
 - **Sandbox:** Chromium keeps its sandbox, which Playwright turns off by default. `--no-sandbox` or `PRINTLOUPE_NO_SANDBOX=1` gives it up for containers.
-- **Reports get shared:** they name the target without credentials and without local folders, and terminal and Markdown output drop control codes and text direction overrides that came from the page. JSON and selectors keep them as escapes.
-- **Deadline:** one capture may take 120 seconds. After that the run ends with an error, so a script that never stops cannot hang CI.
+- **Reports get shared:** they name the target without credentials and without local folders, and terminal, Markdown and HTML output drop control codes and text direction overrides that came from the page. JSON and selectors keep them as escapes.
+- **Deadline:** one capture may take 120 seconds, and so may checking a patch for lost content. After that the run ends with an error, so a script that never stops cannot hang CI.
 - **Watch:** watches the local files Chromium actually requested, not a glob. Files in folders that do not exist are skipped.
 - **Render cache:** the server keeps the last 24 renders. When a sheet on screen is no longer among them, or printloupe was restarted, the workbench renders the page again.
 - **Layout:** `tsc` builds the Node side and Vite builds a Preact workbench into `dist/workbench`.
@@ -85,7 +85,7 @@ Reading this as: a precision inspection tool for front-end developers, in a DevT
 - **Motion:** state changes only. Nothing loops.
 - **Theme:** light and dark, following the system until the user picks one.
 - **Shortcuts:** single letters, listed below the results with a switch to turn them off (WCAG 2.1.4). Escape and the loupe's arrow keys always work.
-- **States:** rendering, failed with retry, no findings, server disconnected, patch that hides content or makes text hard to read.
+- **States:** rendering, failed with retry, no findings, server disconnected, patch that hides content or makes text or graphics hard to read.
 - **Samples:** each one opens on the papers that show its problem, so the resume compares A4 with US Letter. Papers the user picked stay when switching samples.
 - **Small screens:** controls wrap, then sheets, findings and patch stack in that order.
 
