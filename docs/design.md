@@ -27,8 +27,8 @@ A spike against Chromium 160 confirmed approach 3 and found four behaviours the 
 
 One fresh browser page per paper configuration:
 
-1. Load the target with transitions switched off, move animations that end to their last frame, and remove those that never end. For a preview, append the patch as the last stylesheet.
-2. Print with background graphics on, then off. These two PDFs are what the user sees and downloads.
+1. Load the target with transitions switched off, move animations that end to their last frame, and remove those that never end. For a preview, append the patch, or the CSS written in the workbench, as the last stylesheet.
+2. Print with background graphics on, then off. These two PDFs are what the user sees and downloads. The ink coverage of a sheet is the mean of `255 - luma` (Rec. 709) over its pixels, as a whole percent, once for each PDF.
 3. Print the sentinels to learn the printable box and scale.
 4. Set the viewport to the printable size under print media and record facts about every element.
 5. Restore the viewport, paint the probe colours, print again, and read the fragments.
@@ -58,6 +58,8 @@ A fix that hides an element or undoes its layout uses a shared selector only whe
 
 `check` and the workbench print the page again with the patch. The summary says how many findings are cleared, which problems only exist with the patch, which content printed before and is now missing, and which text or graphics the patch makes hard to read. For text, form values, generated content and SVG labels, that last check compares the colour with the pixels printed around it, or with a background of its own, and reports a contrast below 4.5:1 that was clearly better before. For an SVG, canvas, image, video or frame it compares the printed pixels before and after, and reports parts that stood out and now sink into the new background. Thin strokes in a canvas or image may be letters, so they need 2.5:1. Lines in an SVG need 1.6:1 and wide shapes 1.3:1, so a bright chart on white is not reported. The summary says "all of them" only when nothing was added, lost or made unreadable. Interface elements that the audit asked to hide do not count as lost.
 
+CSS written in the workbench goes through the same print, audit and comparison. It takes the place of the generated patch, and changing a fix or pressing Reset returns to that patch.
+
 ## Decisions
 
 - **Browser:** `playwright-core`, so installing printloupe downloads no browser. Lookup order: `--browser` or `PRINTLOUPE_BROWSER`, the matching Playwright build, any other installed Playwright Chromium (newest first), Chrome, Edge. Failure lists every place checked and the command that fixes it.
@@ -67,6 +69,7 @@ A fix that hides an element or undoes its layout uses a shared selector only whe
 - **Margins:** none 0, narrow 5 mm, default 10 mm, wide 25 mm. On the thermal roll 0, 2, 4 and 8 mm. If `@page` overrides them on any side, turns the sheet, or sets a page size of its own, the result says so.
 - **Exit codes:** 0 pass, 1 findings at or above `--fail-on` (default `error`), 2 usage or runtime failure.
 - **Server:** binds to `127.0.0.1`, rejects foreign `Host` headers and requests from other sites, and never accepts a target from a request. A link from another site may still open the workbench page. `pnpm dev:ui` passes on requests from its own page only, and leaves any other origin for the server to refuse.
+- **Custom CSS:** `POST /api/preview` takes `{ without?: string[], css?: string }`, and `css` wins. Other shapes get 400, and CSS over 64 KB of UTF-8 gets 413. The CSS is only added to the page being printed and never written to a file. It is a constructed stylesheet, so Chromium ignores `@import` in it.
 - **Sandbox:** Chromium keeps its sandbox, which Playwright turns off by default. `--no-sandbox` or `PRINTLOUPE_NO_SANDBOX=1` gives it up for containers.
 - **Reports get shared:** they name the target without credentials and without local folders, and terminal, Markdown and HTML output drop control codes and text direction overrides that came from the page. JSON and selectors keep them as escapes.
 - **Deadline:** one capture may take 120 seconds, and so may checking a patch for lost content. After that the run ends with an error, so a script that never stops cannot hang CI.
@@ -78,29 +81,35 @@ A fix that hides an element or undoes its layout uses a shared selector only whe
 
 Reading this as: a precision inspection tool for front-end developers, in a DevTools-density language borrowed from a print shop's proofing booth, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
 
-- **Colour:** surfaces are strictly neutral greys, because a proofing booth surround must not tint the sheet. The three signals are process inks: cyan for interaction and selection, magenta for errors, yellow for warnings. Black is text.
+- **Colour:** surfaces are strictly neutral greys, because a proofing booth surround must not tint the sheet. Grayscale filters the prints and the loupe only, so markers and controls keep their colours. The three signals are process inks: cyan for interaction and selection, magenta for errors, yellow for warnings. Black is text.
 - **Type:** Libre Franklin, after the jobbing face American print shops ran for a century. It is compact, readable at 12px and has tabular figures. System monospace appears only for selectors and CSS.
 - **Focal point:** the sheets. Panels are flat, and only the sheets cast a shadow because they are the only physical object on screen.
 - **Motif:** crop marks at sheet corners, a dashed printable-area guide, and the loupe: a circular magnifier over the real PDF raster. It works from the pointer or the arrow keys.
+- **Compare:** the original and the patched print lie on one sheet, split by a line of process cyan, because a difference shows best in the same place. Each sheet has its own divider, a slider that takes the pointer, the arrow keys (1%, or 10% with Shift), Home and End. "Before" and "After" stand in the margin above the sheet, so they never cover the print. A page that only one print has faces an empty dashed sheet, "Removed by patch" or "Added by patch".
+- **Print CSS:** a plain textarea in the system monospace, always open below the fixes, because the patch is a starting point. The heading changes to "Custom print CSS" and the fixes go quiet while they are not in use.
+- **Ink:** a caption below each sheet and an average before and after in the patch panel. Both follow the background graphics switch.
 - **Motion:** state changes only. Nothing loops.
 - **Theme:** light and dark, following the system until the user picks one.
 - **Shortcuts:** single letters, listed below the results with a switch to turn them off (WCAG 2.1.4). Escape and the loupe's arrow keys always work.
-- **States:** rendering, failed with retry, no findings, server disconnected, patch that hides content or makes text or graphics hard to read.
-- **Samples:** each one opens on the papers that show its problem, so the resume compares A4 with US Letter. Papers the user picked stay when switching samples.
+- **States:** rendering, failed with retry, no findings, no fixes, server disconnected, CSS not applied yet, CSS too large, CSS that fails to print, patch that hides content or makes text or graphics hard to read.
+- **Samples:** each one opens on the papers that show its problem, so the resume compares A4 with US Letter and the receipt is on the thermal roll. Papers the user picked stay when switching samples.
+- **Toolbar:** one row from 1280px up. The paper outlines give way first.
 - **Small screens:** controls wrap, then sheets, findings and patch stack in that order.
 
 ```
 +----------------------------------------------------------------------+
 | printloupe   invoice.html                     Download PDF   Theme   |
-| [A4|Letter|Legal|80mm|Compare] [Portrait|Landscape] [Margins] [BG]   |
+| [A4|Letter|Legal|80mm|Both] [Portrait|Landscape] [Margins] [BG][Gray]|
 +-----------------------------------------------+----------------------+
 |  grey surround                                | Findings             |
-|     +--------+    +--------+                  |  # split-element     |
-|     | sheet 1|    | sheet 2|                  |  ^ orphan-heading    |
-|     |  [box] |    |        |                  +----------------------+
-|     +--------+    +--------+                  | Fix patch            |
+|     +------+---+  +------+---+                |  # split-element     |
+|     |before|aft|  |before|aft|                |  ^ orphan-heading    |
+|     |     [|]  |  |     [|]  |                +----------------------+
+|     +------+---+  +------+---+                | Print patch          |
+|      1 of 2 - 5% to 5% ink                    |  [Orig|Compare|Patch]|
 |                                               |  [x] each fix        |
-|                                               |  Preview  Copy CSS   |
+|                                               |  Print CSS textarea  |
+|                                               |  Apply  Copy  Reset  |
 +-----------------------------------------------+----------------------+
 ```
 

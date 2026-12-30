@@ -12,9 +12,9 @@ Print emulation in Chrome DevTools applies your print styles, but it has no page
 npx printloupe demo
 ```
 
-This opens three sample documents that print badly: an invoice, a resume and a dashboard. Turn on **Preview with patch** to see the same dashboard after the generated CSS:
+This opens four sample documents that print badly: an invoice, a resume, a dashboard and an 80 mm till receipt. Choose **Compare** to see the original and the patched print of each page on one sheet, and drag the divider between them:
 
-![The same dashboard with the patch applied: dark text on white, no navigation bar, and a table that fits the page.](docs/images/patched.png)
+![The same dashboard in Compare. Left of a cyan divider is the dark original with its markers, right of it the patched print with dark text on white and a table that fits the page.](docs/images/compare.png)
 
 You need Node 22.13 or newer and a Chromium browser. printloupe looks for a Playwright Chromium of any version, then Chrome, then Edge. If it finds none:
 
@@ -29,9 +29,13 @@ npx printloupe invoice.html --watch
 npx printloupe http://localhost:3000/invoices/42 --paper a4,letter --open
 ```
 
-The workbench renders on A4, US Letter, US Legal or an 80 mm thermal roll, in both orientations and with four margin sizes. You can put A4 next to Letter, switch background graphics off, and leave single fixes out of the patch. With `--watch` it prints again when the HTML or any local file it loads changes.
+The workbench renders on A4, US Letter, US Legal or an 80 mm thermal roll, in both orientations and with four margin sizes. You can put A4 next to Letter, switch background graphics off, and see the sheets in grayscale, as a black and white laser printer would print them. With `--watch` it prints again when the HTML or any local file it loads changes.
 
-Keys: `j` and `k` step through the findings, `l` toggles the loupe, `b` the background graphics, `p` the patch. If they get in the way, for example with speech input, untick **Single-key shortcuts** below the results. The browser remembers it.
+Under **Print patch** you can leave out single fixes or edit the CSS yourself. **Apply CSS**, or Ctrl+Enter, prints the page with your version and audits it again. **Download PDF** then gives you that print. Your files are never changed, so copy the CSS when you are happy with it. This also works on a page that needed no fixes.
+
+Every sheet shows its ink coverage: 0% is blank paper and 100% is solid black. It is the average darkness of the page, so use it to compare two versions of a page, not to predict how long a cartridge lasts.
+
+Keys: `j` and `k` step through the findings, `l` toggles the loupe, `b` the background graphics, `g` grayscale, `c` Compare and `p` the patched sheets. The arrow keys move the divider when it has the focus, in steps of 10% with Shift. If they get in the way, for example with speech input, untick **Single-key shortcuts** below the results. The browser remembers it.
 
 ## Check in CI
 
@@ -39,6 +43,7 @@ Keys: `j` and `k` step through the findings, `l` toggles the loupe, `b` the back
 $ npx printloupe check samples/invoice.html
 
 A4 portrait, default margins: 3 pages
+  Ink per page: 5%, 3%, 0%. Without background graphics: 2%, 1%, 0%.
   error  trailing-blank-page  Page 3 is blank
          .invoice  The PDF has 3 pages and nothing is printed on page 3.
   error  split-element  Table row is cut between pages 1 and 2
@@ -60,7 +65,7 @@ The exit code is 0 when the page passes, 1 when it has errors, and 2 when it cou
 | `--landscape` | Turn the sheet sideways |
 | `--margins narrow` | `none`, `narrow`, `default` or `wide` |
 | `--fail-on warn` | Fail on warnings too. The default is `error` |
-| `--json`, `--markdown` | Change what is printed to stdout. Both include the patch |
+| `--json`, `--markdown` | Change what is printed to stdout. Both include the patch and the ink per page |
 | `--html report.html` | Write a report with the rendered sheets |
 | `--pdf out.pdf` | Keep the PDF, one file per paper |
 | `--browser <path>` | Use a specific browser. `PRINTLOUPE_BROWSER` does the same |
@@ -106,7 +111,7 @@ Every rule except `missing-thead-repeat` for tables with no `<thead>` can produc
 
 printloupe never guesses where a page break falls. It prints your page several times with different paint:
 
-1. With background graphics on and off. These are the PDFs you see and download, and the pixels that differ are the lost backgrounds.
+1. With background graphics on and off. These are the PDFs you see and download, and the pixels that differ are the lost backgrounds. Ink coverage is measured on the same two.
 2. With an invisible frame that shows the real printable area, because an `@page` rule can override the margins you asked for.
 3. With a unique background colour on every element. Backgrounds do not move page breaks, so the coloured rectangles in this PDF give the exact position of every element on every sheet.
 
@@ -119,6 +124,7 @@ printloupe never guesses where a page break falls. It prints your page several t
 - Pages that need a login have to be reachable by the headless browser, for example through a local preview build.
 - printloupe checks that a patch hides nothing and leaves no text or graphics hard to read, and says so if it does. A photo or a strong gradient behind the text can fool that check, so look at the sheets.
 - It can darken text, generated content, form values and SVG labels. The lines and shapes of an SVG, a canvas and images keep their colours, so a light chart may need print colours of its own.
+- CSS you write in the workbench can be up to 64 KB. An `@import` in it has no effect, so paste the rules themselves.
 - A patch is a starting point. It uses the selectors it finds, so move the rules to where they belong in your stylesheet.
 
 ## From Node
