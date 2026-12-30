@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -51,8 +51,8 @@ export function defaultSearch(explicit = process.env.PRINTLOUPE_BROWSER): Browse
 }
 
 function findPlaywrightBuild({ cacheDir, preferredRevision }: BrowserSearch): BrowserChoice | null {
-  if (!cacheDir || !existsSync(cacheDir)) return null;
-  const builds = readdirSync(cacheDir).flatMap((name) => {
+  if (!cacheDir) return null;
+  const builds = list(cacheDir).flatMap((name) => {
     const match = /^chromium(_headless_shell)?-(\d+)$/.exec(name);
     return match ? [{ name, shell: Boolean(match[1]), revision: match[2]! }] : [];
   });
@@ -64,7 +64,7 @@ function findPlaywrightBuild({ cacheDir, preferredRevision }: BrowserSearch): Br
   );
   for (const build of builds) {
     const folder = join(cacheDir, build.name);
-    for (const platform of readdirSync(folder)) {
+    for (const platform of list(folder)) {
       const path = EXECUTABLES.map((file) => join(folder, platform, file)).find(isFile);
       if (path) return { name: `Playwright Chromium ${build.revision}`, path };
     }
@@ -104,5 +104,18 @@ function systemBrowsers(): BrowserChoice[] {
 }
 
 function isFile(path: string): boolean {
-  return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+  try {
+    return statSync(path).isFile();
+  } catch {
+    // Missing, unreadable, or below something that is not a folder. None of those can be started.
+    return false;
+  }
+}
+
+function list(folder: string): string[] {
+  try {
+    return readdirSync(folder);
+  } catch {
+    return [];
+  }
 }

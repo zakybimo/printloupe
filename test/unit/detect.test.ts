@@ -53,6 +53,18 @@ test('a half-deleted Playwright folder is skipped', async () => {
   expect(findBrowser(search())).toEqual({ name: 'Microsoft Edge', path: edge });
 });
 
+test('files where a folder is expected are skipped', async () => {
+  await touch('cache', 'chromium-1260');
+  await touch('cache', 'chromium-1255', 'INSTALLATION_COMPLETE');
+  const older = await touch('cache', 'chromium-1254', 'chrome-linux', 'chrome');
+  await touch('cache', 'chromium-1254', 'INSTALLATION_COMPLETE');
+  expect(findBrowser(search()).path).toBe(older);
+});
+
+test('a path that the system cannot look up is a missing browser, not a crash', () => {
+  expect(() => findBrowser(search({ explicit: 'chrome\0.exe' }))).toThrow(/^No browser at/);
+});
+
 test('finds the macOS app bundle', async () => {
   const app = await touch('cache', 'chromium-1260', 'chrome-mac-arm64', 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing');
   expect(findBrowser(search()).path).toBe(app);
