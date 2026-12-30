@@ -1,4 +1,4 @@
-import type { Capture } from '../browser/capture.js';
+import type { Capture } from '../browser/captured.js';
 import { PAPERS } from '../core/paper.js';
 import type { CssRule, Finding } from '../core/types.js';
 import { contentExtent } from '../pdf/raster.js';

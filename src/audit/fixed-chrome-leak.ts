@@ -1,4 +1,4 @@
-import type { Capture } from '../browser/capture.js';
+import type { Capture } from '../browser/captured.js';
 import type { Box } from '../core/types.js';
 import { hasAncestor, isContent, plural, type Hit } from './model.js';
 

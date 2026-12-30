@@ -1,4 +1,4 @@
-import type { Capture } from '../browser/capture.js';
+import type { Capture } from '../browser/captured.js';
 import type { Finding } from '../core/types.js';
 import { backgroundLoss } from './background-loss.js';
 import { darkInkBomb } from './dark-ink-bomb.js';

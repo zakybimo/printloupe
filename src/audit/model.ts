@@ -1,4 +1,4 @@
-import type { Capture } from '../browser/capture.js';
+import type { Capture } from '../browser/captured.js';
 import type { ElementFacts, Rgba } from '../browser/inpage.js';
 import type { CssRule, Finding, Fragment, RuleId, Severity } from '../core/types.js';
 

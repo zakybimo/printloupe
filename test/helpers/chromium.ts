@@ -1,6 +1,7 @@
 import { chromium, type Browser } from 'playwright-core';
 import { afterAll, beforeAll } from 'vitest';
-import { capture, type Capture } from '../../src/browser/capture.js';
+import { capture } from '../../src/browser/capture.js';
+import type { Capture } from '../../src/browser/captured.js';
 import { defaultSearch, findBrowser } from '../../src/browser/detect.js';
 import { resolveSetup } from '../../src/core/paper.js';
 import type { SetupRequest } from '../../src/core/types.js';

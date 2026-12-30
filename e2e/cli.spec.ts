@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { CheckResult } from '../src/core/types.js';
 import { runCli, startCli } from './cli-process.js';
@@ -44,4 +45,20 @@ test('demo starts, serves the samples and stops', async ({ request }) => {
   const state = (await (await request.get(`${demo.url}api/state`)).json()) as { documents: unknown[] };
   expect(state.documents).toHaveLength(3);
   await demo.stop();
+});
+
+test('the published types stand on their own', () => {
+  const seen = new Set<string>();
+  const packages = new Set<string>();
+  const visit = (file: string) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const [, name] of readFileSync(file, 'utf8').matchAll(/(?:from |import\()'([^']+)'/g)) {
+      if (name!.startsWith('.')) visit(join(dirname(file), name!.replace(/\.js$/, '.d.ts')));
+      else packages.add(name!);
+    }
+  };
+  visit(join('dist', 'index.d.ts'));
+  expect(seen.size).toBeGreaterThan(3);
+  expect([...packages]).toEqual([]);
 });

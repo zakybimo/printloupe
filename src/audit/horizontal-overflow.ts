@@ -1,4 +1,4 @@
-import type { Capture } from '../browser/capture.js';
+import type { Capture } from '../browser/captured.js';
 import type { ElementFacts } from '../browser/inpage.js';
 import type { CssRule } from '../core/types.js';
 import { hasAncestor, percent, points, type Hit } from './model.js';

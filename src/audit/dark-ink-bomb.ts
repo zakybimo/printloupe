@@ -1,4 +1,4 @@
-import type { Capture } from '../browser/capture.js';
+import type { Capture } from '../browser/captured.js';
 import type { CssRule } from '../core/types.js';
 import { darkRatio } from '../pdf/raster.js';
 import { hasAncestor, isDark, luma, percent, wholeSheet, type Hit } from './model.js';

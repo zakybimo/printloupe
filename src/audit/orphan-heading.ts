@@ -1,4 +1,4 @@
-import type { Capture } from '../browser/capture.js';
+import type { Capture } from '../browser/captured.js';
 import { hasAncestor, isContent, points, type Hit } from './model.js';
 
 export function orphanHeading(capture: Capture): Hit[] {

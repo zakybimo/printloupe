@@ -1,4 +1,4 @@
-import type { Capture } from '../browser/capture.js';
+import type { Capture } from '../browser/captured.js';
 import { plural, type Hit } from './model.js';
 
 const FEWEST_ROWS = 4;

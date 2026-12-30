@@ -1,4 +1,4 @@
-import type { Capture } from '../browser/capture.js';
+import type { Capture } from '../browser/captured.js';
 import { hasAncestor, points, type Hit } from './model.js';
 
 const NAMES = { row: 'Table row', figure: 'Figure', block: 'Summary block', card: 'Card' };

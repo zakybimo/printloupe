@@ -1,4 +1,4 @@
-import type { Capture } from '../browser/capture.js';
+import type { Capture } from '../browser/captured.js';
 import { changedRatio } from '../pdf/raster.js';
 import { hasAncestor, percent, type Hit } from './model.js';
 
