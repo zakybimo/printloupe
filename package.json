@@ -2,8 +2,53 @@
   "name": "printloupe",
   "version": "0.1.0",
   "description": "DevTools for @media print: see real Chromium page breaks, audit print CSS, and get a verified fix.",
-  "type": "module",
+  "keywords": [
+    "print",
+    "print-css",
+    "media-print",
+    "pdf",
+    "html-to-pdf",
+    "page-break",
+    "invoice",
+    "chromium",
+    "devtools",
+    "cli"
+  ],
   "license": "MIT",
+  "type": "module",
+  "bin": {
+    "printloupe": "dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "samples",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "packageManager": "pnpm@12.15.0",
+  "scripts": {
+    "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
+    "build": "pnpm clean && tsc -p tsconfig.build.json && vite build",
+    "dev:ui": "vite",
+    "demo": "node dist/bin.js demo",
+    "typecheck": "tsc && tsc -p workbench",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "playwright test",
+    "verify": "pnpm typecheck && pnpm build && pnpm test && pnpm test:e2e",
+    "prepack": "pnpm build"
+  },
   "dependencies": {
     "@embedpdf/pdfium": "^2.15.1",
     "playwright-core": "^1.66.1"
