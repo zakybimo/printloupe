@@ -1,0 +1,95 @@
+# printloupe v0.1.0 design
+
+Source of intent: [`PROJECT_BRIEF.md`](../PROJECT_BRIEF.md). This document records how it gets built and why.
+
+## Intent
+
+Developers who ship invoices, resumes and reports as HTML cannot see how Chromium paginates them until someone prints one. printloupe shows the real sheets, points at what broke with measurements, and hands over a small `@media print` patch that has been re-rendered to prove it works. The same audit runs in CI.
+
+**Non-goals for 0.1.0:** Firefox and WebKit pagination, editing source files in place, PDF/UA checks, a hosted service, config files.
+
+**Anti-goals:** guessing at page breaks from CSS, injecting a pagination runtime, reporting a fix as working without rendering it.
+
+## Approaches considered
+
+1. **Slice a print-emulated screenshot at page-height intervals.** Simple, and wrong: it ignores fragmentation, repeated headers, `@page`, and Chromium's shrink-to-fit.
+2. **Correlate PDF text with DOM text.** Uses the real PDF, but repeated strings are ambiguous and boxes without text cannot be located.
+3. **Colour probe (chosen).** Print the page a second time with every element's background set to a unique colour. Backgrounds do not affect layout, so the page breaks are the same, and the PDF now contains one vector rectangle per element fragment per page. Reading them back gives exact positions for every element.
+
+A spike against Chromium 160 confirmed approach 3 and found four behaviours the audit has to respect:
+
+- Overflowing content first shrinks the whole document, down to 50%, and is clipped only past that.
+- `@page { margin }` in the page's CSS overrides the margins passed to `page.pdf()`.
+- `position: fixed` elements repeat on every page, so one full-size fixed sentinel measures the printable box and a 100px one measures the scale.
+- Giving a body row `display: table-header-group` breaks column alignment. A table with no `<thead>` needs a markup change, so printloupe says that and generates no CSS.
+
+## Pipeline
+
+One fresh browser page per paper configuration:
+
+1. Load the target. For a preview, append the patch as the last stylesheet.
+2. Print with background graphics on, then off. These two PDFs are what the user sees and downloads.
+3. Print the sentinels to learn the printable box and scale.
+4. Set the viewport to the printable size under print media and record facts about every element.
+5. Restore the viewport, paint the probe colours, print again, and read the fragments.
+6. Run the rules over facts, fragments and page pixels.
+
+If the probe PDF has a different page count from the real one, a script reacted to the resize. The result is marked `approximate` and the UI and reports say so.
+
+## Rules
+
+| Rule | Severity | Evidence |
+| --- | --- | --- |
+| `trailing-blank-page` | error | Last page has no ink outside repeated fixed elements, or its content covers 5% or less of the printable height |
+| `horizontal-overflow` | error, or warn when Chromium shrinks to fit | Fragment past the printable right edge, element missing from the PDF, clipped scroll container, or scale below 100% |
+| `split-element` | error for rows, figures and signature blocks; warn for cards | Fragments on two pages although the element fits on one |
+| `orphan-heading` | warn | Heading's last fragment is on an earlier page than the next content |
+| `missing-thead-repeat` | warn | Body rows on a page where no header fragment was painted |
+| `background-loss` | warn | Pixels under the element change between the two PDFs |
+| `fixed-chrome-leak` | warn | Fixed, sticky, navigation or button elements painted in the PDF, with overlaps counted |
+| `paper-size-parity` | warn from one page to several, otherwise info | A4 and Letter page counts |
+| `dark-ink-bomb` | warn | 35% or more of a page's pixels are dark and an element's CSS background is the cause |
+
+Findings are grouped by rule and selector, with one location per fragment.
+
+## Decisions
+
+- **Browser:** `playwright-core`, so installing printloupe downloads no browser. Lookup order: `--browser` or `PRINTLOUPE_BROWSER`, the matching Playwright build, any other installed Playwright Chromium (newest first), Chrome, Edge. Failure lists every place checked and the command that fixes it.
+- **PDF engine:** `@embedpdf/pdfium` (MIT). It is Chrome's PDF engine compiled to WebAssembly, has no native build step, and exposes page objects as well as rasterising. MuPDF is AGPL. pdf.js needs a native canvas.
+- **Runtime dependencies:** those two only. Arguments use `node:util`, watching uses `node:fs`, PNG encoding uses `node:zlib`.
+- **Papers:** A4, Letter, Legal, and an 80 x 200 mm slice for thermal rolls, which ignores landscape.
+- **Margins:** none 0, narrow 5 mm, default 10 mm, wide 25 mm. If `@page` overrides them the result says so.
+- **Exit codes:** 0 pass, 1 findings at or above `--fail-on` (default `error`), 2 usage or runtime failure.
+- **Server:** binds to `127.0.0.1`, rejects foreign `Host` headers, and never accepts a target from a request.
+- **Watch:** watches the local files Chromium actually requested, not a glob.
+- **Layout:** `tsc` builds the Node side and Vite builds a Preact workbench into `dist/workbench`.
+
+## Workbench direction
+
+Reading this as: a precision inspection tool for front-end developers, in a DevTools-density language borrowed from a print shop's proofing booth, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
+
+- **Colour:** surfaces are strictly neutral greys, because a proofing booth surround must not tint the sheet. The three signals are process inks: cyan for interaction and selection, magenta for errors, yellow for warnings. Black is text.
+- **Type:** Libre Franklin, after the jobbing face American print shops ran for a century. It is compact, readable at 12px and has tabular figures. System monospace appears only for selectors and CSS.
+- **Focal point:** the sheets. Panels are flat, and only the sheets cast a shadow because they are the only physical object on screen.
+- **Motif:** crop marks at sheet corners, a dashed printable-area guide, and the loupe: a circular magnifier over the real PDF raster. It works from the pointer or the arrow keys.
+- **Motion:** state changes only. Nothing loops.
+- **Theme:** light and dark, following the system until the user picks one.
+- **States:** rendering, failed with retry, no findings, server disconnected.
+- **Small screens:** controls wrap, then sheets, findings and patch stack in that order.
+
+```
++----------------------------------------------------------------------+
+| printloupe   invoice.html                     Download PDF   Theme   |
+| [A4|Letter|Legal|80mm|Compare] [Portrait|Landscape] [Margins] [BG]   |
++-----------------------------------------------+----------------------+
+|  grey surround                                | Findings             |
+|     +--------+    +--------+                  |  # split-element     |
+|     | sheet 1|    | sheet 2|                  |  ^ orphan-heading    |
+|     |  [box] |    |        |                  +----------------------+
+|     +--------+    +--------+                  | Fix patch            |
+|                                               |  [x] each fix        |
+|                                               |  Preview  Copy CSS   |
++-----------------------------------------------+----------------------+
+```
+
+There is no logo. The product name is set as text until the owner supplies one.
