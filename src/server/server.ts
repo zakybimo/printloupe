@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { WorkbenchState } from '../core/api.js';
+import { LARGEST_CSS, type PreviewRequest, type WorkbenchState } from '../core/api.js';
 import { UserError } from '../core/errors.js';
 import { parseMargins, parsePapers } from '../core/paper.js';
 import { encodePng } from '../pdf/png.js';
@@ -84,8 +84,8 @@ export async function startWorkbench(options: WorkbenchOptions): Promise<Workben
       return sendJson(response, 200, {});
     }
     if (request.method === 'POST' && url.pathname === '/api/preview') {
-      const without = await readExclusions(request);
-      return sendJson(response, 200, await views.preview(findDocument(url.searchParams), auditRequest(url.searchParams), without));
+      const { without = [], css } = await readPreviewRequest(request);
+      return sendJson(response, 200, await views.preview(findDocument(url.searchParams), auditRequest(url.searchParams), without, css));
     }
     if (request.method !== 'GET') throw new HttpError(405, 'Method not allowed.');
     if (!url.pathname.startsWith('/api/')) return sendStatic(response, url.pathname);
@@ -171,8 +171,8 @@ export function trustedOrigin(host: string | undefined, port: number): string | 
   return name ? new URL(`http://${name}:${port}`).origin : null;
 }
 
-/** The fixes to leave out travel in the body, because hundreds of selectors do not fit in an address. */
-async function readExclusions(request: IncomingMessage): Promise<string[]> {
+/** Travels in the body, because hundreds of selectors or a stylesheet do not fit in an address. */
+async function readPreviewRequest(request: IncomingMessage): Promise<PreviewRequest> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request as AsyncIterable<Buffer>) {
@@ -180,13 +180,26 @@ async function readExclusions(request: IncomingMessage): Promise<string[]> {
     if (size <= LARGEST_BODY) chunks.push(chunk);
   }
   if (size > LARGEST_BODY) throw new HttpError(413, 'This request is too large.');
+  const body = parseJson(Buffer.concat(chunks).toString());
+  if (!isPreviewRequest(body)) throw new HttpError(400, 'Send the fixes to leave out as {"without": []}, or your own CSS as {"css": ""}.');
+  if (body.css !== undefined && Buffer.byteLength(body.css) > LARGEST_CSS) throw new HttpError(413, `Print CSS can be up to ${LARGEST_CSS / 1024} KB.`);
+  return body;
+}
+
+function isPreviewRequest(body: unknown): body is PreviewRequest {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return false;
+  const { without, css } = body as Record<string, unknown>;
+  const listsIds = without === undefined || (Array.isArray(without) && without.every((id) => typeof id === 'string'));
+  return listsIds && (css === undefined || typeof css === 'string');
+}
+
+/** Undefined for text that is not JSON. */
+function parseJson(text: string): unknown {
   try {
-    const { without } = JSON.parse(Buffer.concat(chunks).toString()) as { without?: unknown };
-    if (Array.isArray(without) && without.every((id) => typeof id === 'string')) return without;
+    return JSON.parse(text);
   } catch {
-    // Not JSON. The answer is the same as for JSON of another shape.
+    return undefined;
   }
-  throw new HttpError(400, 'Send the fixes to leave out as {"without": []}.');
 }
 
 function parseAddress(address: string, base: string): URL {

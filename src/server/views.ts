@@ -49,8 +49,8 @@ export class Views {
     return (await this.base(document, request)).view;
   }
 
-  /** Renders with every fix except the ones left out. */
-  async preview(document: WorkbenchDocument, request: AuditRequest, without: string[]): Promise<Preview> {
+  /** Renders with every fix except the ones left out, or with the given CSS instead. */
+  async preview(document: WorkbenchDocument, request: AuditRequest, without: string[], custom?: string): Promise<Preview> {
     const { audit, view } = await this.base(document, request);
     const findings = allFindings(audit);
     const solution = await this.once(['solve', document.slug, request], async () => {
@@ -59,17 +59,18 @@ export class Views {
     });
     const all = [...findings, ...(solution?.followUps ?? [])];
     const fixes = fixable(all);
-    const enabled = fixes.map(({ id }) => id).filter((id) => !without.includes(id));
-    if (enabled.length === 0) return { ...view, css: '', fixes, enabled, hidden: [], unreadable: [] };
-    if (solution && enabled.length === fixes.length) return { ...solution.view, css: solution.css, fixes, enabled, ...solution.losses };
-
+    const enabled = custom === undefined ? fixes.map(({ id }) => id).filter((id) => !without.includes(id)) : [];
     // From all findings, because the same problem can need different CSS on another paper.
-    const css = buildPatch(all, enabled);
+    const css = custom ?? (enabled.length > 0 ? buildPatch(all, enabled) : '');
+    const about = { css, custom: custom !== undefined, fixes, enabled };
+    if (!css.trim()) return { ...view, ...about, hidden: [], unreadable: [] };
+    if (solution?.css === css) return { ...solution.view, ...about, ...solution.losses };
+
     const chosen = await this.once(['patch', document.slug, request, css], async () => {
       const after = await this.session.audit(document.target, request, css);
       return { losses: lossesBetween(audit, after), view: this.store(document, after) };
     });
-    return { ...chosen.view, css, fixes, enabled, ...chosen.losses };
+    return { ...chosen.view, ...about, ...chosen.losses };
   }
 
   private base(document: WorkbenchDocument, request: AuditRequest): Promise<{ audit: Audit; view: View }> {

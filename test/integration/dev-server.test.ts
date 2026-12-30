@@ -38,6 +38,7 @@ const post = (path: string, origin: string, site = 'same-origin', body = '') =>
 
 test('the workbench served by "pnpm dev:ui" can preview a patch and render again', async () => {
   expect(await post('/api/preview?doc=invoice&papers=a4', dev, 'same-origin', '{"without":[]}')).toBe(200);
+  expect(await post('/api/preview?doc=invoice&papers=a4', dev, 'same-origin', '{"css":"p{color:red}"}')).toBe(200);
   expect(await post('/api/refresh', dev)).toBe(200);
 });
 
@@ -45,4 +46,5 @@ test('the dev server does not vouch for other sites', async () => {
   expect(await post('/api/refresh', 'http://evil.example')).toBe(403);
   expect(await post('/api/refresh', 'http://evil.example', 'cross-site')).toBe(403);
   expect(await post('/api/refresh', dev, 'cross-site')).toBe(403);
+  expect(await post('/api/preview?doc=invoice&papers=a4', 'http://evil.example', 'cross-site', '{"css":"p{color:red}"}')).toBe(403);
 });

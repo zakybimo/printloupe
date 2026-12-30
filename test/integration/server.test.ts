@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -81,13 +81,75 @@ test('a preview renders every fix, or all but the ones left out', async () => {
   expect(none.css).toBe('');
 });
 
+const custom = async (body: object, query = 'doc=a&papers=a4') => {
+  const response = await preview(`/api/preview?${query}`, JSON.stringify(body));
+  expect(response.status).toBe(200);
+  return (await response.json()) as Preview;
+};
+
+test('a preview prints CSS written by hand and audits it like a generated patch', async () => {
+  const css = '@media print { .m { min-height: 0 !important } .n { display: none } }';
+  const result = await custom({ css });
+  expect(result).toMatchObject({ css, custom: true, enabled: [], hidden: [], unreadable: [] });
+  expect(result.fixes.map((f) => f.id)).toEqual(['trailing-blank-page:.m', 'fixed-chrome-leak:.n']);
+  expect(result.papers[0]!.findings).toEqual([]);
+  expect(result.papers[0]!.sheets).toHaveLength(1);
+  expect((await custom({ css })).id).toBe(result.id);
+
+  const generated = await custom({ without: [] });
+  expect(generated.custom).toBe(false);
+  expect(generated.css).not.toBe(css);
+  expect((await custom({})).id).toBe(generated.id);
+});
+
+test('CSS written by hand that hides content or makes it unreadable is reported', async () => {
+  const file = join(folder, 'losses.html');
+  await writeFile(file, '<!doctype html><title>t</title><p class="total">TOTAL 900</p><p class="note">Note</p>');
+  const documents = [{ slug: 'l', title: 'l', summary: '', target: resolveTarget(file) }];
+  const other = await startWorkbench({ session, documents, initial: { papers: ['a4'], orientation: 'portrait', margins: 'default' }, port: 0, watch: false });
+  const body = JSON.stringify({ css: '.total { display: none } .note { color: #eee }' });
+  const result = (await (await fetch(new URL('/api/preview?doc=l&papers=a4', other.url), { method: 'POST', body })).json()) as Preview;
+  await other.close();
+  expect(result.fixes).toEqual([]);
+  expect(result.hidden).toEqual([{ paper: 'a4', selector: '.total', text: 'TOTAL 900' }]);
+  expect(result.unreadable).toEqual([{ paper: 'a4', selector: '.note', text: 'Note' }]);
+});
+
+test('CSS written by hand changes the PDF to download and never the source', async () => {
+  const source = await readFile(join(folder, 'a.html'), 'utf8');
+  const result = await custom({ css: '@media print { .m { break-before: page; min-height: 250vh } }' });
+  const pdf = Buffer.from(await (await get(`/api/render/${result.id}/a4.pdf?bg=on`)).arrayBuffer());
+  expect(session.engine.pageSizes(pdf)).toHaveLength(result.papers[0]!.sheets.length);
+  expect(result.papers[0]!.sheets.length).toBeGreaterThan(2);
+  expect(await readFile(join(folder, 'a.html'), 'utf8')).toBe(source);
+});
+
+test('no CSS at all previews the page as it is', async () => {
+  const { id } = await json<View>('/api/view?doc=a&papers=a4');
+  expect(await custom({ css: ' \n' })).toMatchObject({ id, custom: true, hidden: [], unreadable: [] });
+});
+
+test('CSS written by hand may take 64 KB, counted in bytes', async () => {
+  const status = async (css: string) => (await preview('/api/preview?doc=a&papers=a4', JSON.stringify({ css }))).status;
+  expect(await status(`/*${'x'.repeat(65_532)}*/`)).toBe(200);
+  expect(await status(`/*${'x'.repeat(65_533)}*/`)).toBe(413);
+  expect(await status(`/*${'\u20ac'.repeat(22_000)}*/`)).toBe(413);
+});
+
+test('the guards against other sites cover previews with CSS', async () => {
+  const path = '/api/preview?doc=a&papers=a4';
+  expect(await raw(path, { host: 'evil.example' }, 'POST')).toBe(403);
+  expect(await raw(path, { origin: 'http://evil.example' }, 'POST')).toBe(403);
+  expect(await raw(path, { 'sec-fetch-site': 'cross-site' }, 'POST')).toBe(403);
+});
+
 test('hundreds of long selectors can be left out of a preview', async () => {
   const ids = Array.from({ length: 1000 }, (_, i) => `split-element:body > div:nth-of-type(${i}) > section > article`);
   expect((await preview('/api/preview?doc=a&papers=a4', JSON.stringify({ without: ids }))).status).toBe(200);
 });
 
 test('a preview request that makes no sense is refused', async () => {
-  for (const [body, status] of [['', 400], ['{"without":"x"}', 400], ['[1]', 400], [' '.repeat(2_000_000), 413]] as const) {
+  for (const [body, status] of [['', 400], ['{"without":"x"}', 400], ['[1]', 400], ['null', 400], ['"x"', 400], ['{"without":null}', 400], ['{"without":[1]}', 400], ['{"css":null}', 400], ['{"css":["a"]}', 400], ['{"css":"","without":"x"}', 400], [' '.repeat(2_000_000), 413]] as const) {
     expect((await preview('/api/preview?doc=a&papers=a4', body)).status).toBe(status);
   }
 });
