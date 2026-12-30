@@ -75,7 +75,10 @@ export async function startWorkbench(options: WorkbenchOptions): Promise<Workben
     if (![`http://${HOST}:${port}`, `http://localhost:${port}`].includes(origin)) throw new HttpError(403, 'Unknown host.');
     if (request.headers.origin && request.headers.origin !== origin) throw new HttpError(403, 'Requests from other sites are refused.');
 
-    const url = new URL(request.url ?? '/', origin);
+    const url = parseAddress(request.url ?? '/', origin);
+    // A link from another site may open the workbench. Anything else from there could make it render over and over.
+    const opensPage = request.headers['sec-fetch-mode'] === 'navigate' && !url.pathname.startsWith('/api/');
+    if (request.headers['sec-fetch-site'] === 'cross-site' && !opensPage) throw new HttpError(403, 'Requests from other sites are refused.');
     if (request.method === 'POST' && url.pathname === '/api/refresh') {
       refresh();
       return sendJson(response, 200, {});
@@ -130,7 +133,7 @@ export async function startWorkbench(options: WorkbenchOptions): Promise<Workben
   }
 
   async function sendStatic(response: ServerResponse, pathname: string): Promise<void> {
-    const file = join(staticDir, decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
+    const file = join(staticDir, pathname === '/' ? 'index.html' : decode(pathname));
     const body = file.startsWith(staticDir + sep) ? await readFile(file).catch(() => null) : null;
     if (!body) throw new HttpError(404, 'Not found.');
     const headers: Record<string, string> = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' };
@@ -158,6 +161,22 @@ export async function startWorkbench(options: WorkbenchOptions): Promise<Workben
       return closed;
     },
   };
+}
+
+function parseAddress(address: string, base: string): URL {
+  try {
+    return new URL(address, base);
+  } catch {
+    throw new HttpError(400, 'This address is not valid.');
+  }
+}
+
+function decode(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    throw new HttpError(400, 'This address is not valid.');
+  }
 }
 
 function auditRequest(query: URLSearchParams): AuditRequest {

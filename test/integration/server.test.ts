@@ -104,6 +104,20 @@ test('refuses other hosts, other origins and paths outside the static folder', a
   expect(await raw('/assets/..%5c..%5csecret.txt')).toBe(404);
 });
 
+test('another site cannot make printloupe render, but a link to the workbench opens', async () => {
+  const from = { 'sec-fetch-site': 'cross-site' };
+  expect(await raw('/api/view?doc=a&papers=a4', from)).toBe(403);
+  expect(await raw('/api/state', { ...from, 'sec-fetch-mode': 'navigate' })).toBe(403);
+  expect(await raw('/assets/app.js', { ...from, 'sec-fetch-mode': 'no-cors' })).toBe(403);
+  expect(await raw('/', { ...from, 'sec-fetch-mode': 'navigate' })).toBe(200);
+  expect(await raw('/api/state', { 'sec-fetch-site': 'same-origin' })).toBe(200);
+});
+
+test('an address that cannot be decoded is a bad request', async () => {
+  expect(await raw('/%')).toBe(400);
+  expect(await raw('//')).toBe(400);
+});
+
 test('editing a stylesheet the page uses announces a reload and changes the next view', async () => {
   const before = await json<View>('/api/view?doc=a&papers=a4');
   expect(before.papers[0]!.sheets).toHaveLength(2);
