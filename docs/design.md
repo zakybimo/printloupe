@@ -52,11 +52,11 @@ If the probe PDF has a different page count from the real one, a script reacted 
 
 Findings are grouped by rule and selector, with one location per fragment.
 
-A fix that hides an element or undoes its layout uses a shared selector only when every match has the problem. Otherwise it names the tag with the class, or the path to that one element. Elements inside a shadow root get advice and no fix, because a page stylesheet cannot reach them.
+A fix that hides an element or undoes its layout uses a shared selector only when every match has the problem. Otherwise it names the tag with the class, or the path to that one element. The same goes for every colour the `dark-ink-bomb` fix sets: text on a surface that turns white becomes dark when it would fall below 4.5:1, also when it takes its colour from a wrapper, and a badge that keeps its background keeps its text colour. Elements inside a shadow root get advice and no fix, because a page stylesheet cannot reach them.
 
 ## Verifying the patch
 
-`check` and the workbench print the page again with the patch. The summary says how many findings are cleared, which problems only exist with the patch, and which content printed before and is now missing. It says "all of them" only when nothing was added or lost. Interface elements that the audit asked to hide do not count as lost.
+`check` and the workbench print the page again with the patch. The summary says how many findings are cleared, which problems only exist with the patch, which content printed before and is now missing, and which text the patch makes hard to read. That last check compares the colour of the text with the pixels printed around it, and reports a contrast below 4.5:1 that was clearly better before. The summary says "all of them" only when nothing was added, lost or made unreadable. Interface elements that the audit asked to hide do not count as lost.
 
 ## Decisions
 
@@ -85,7 +85,7 @@ Reading this as: a precision inspection tool for front-end developers, in a DevT
 - **Motion:** state changes only. Nothing loops.
 - **Theme:** light and dark, following the system until the user picks one.
 - **Shortcuts:** single letters, listed below the results with a switch to turn them off (WCAG 2.1.4). Escape and the loupe's arrow keys always work.
-- **States:** rendering, failed with retry, no findings, server disconnected, patch that hides content.
+- **States:** rendering, failed with retry, no findings, server disconnected, patch that hides content or makes text hard to read.
 - **Samples:** each one opens on the papers that show its problem, so the resume compares A4 with US Letter. Papers the user picked stay when switching samples.
 - **Small screens:** controls wrap, then sheets, findings and patch stack in that order.
 

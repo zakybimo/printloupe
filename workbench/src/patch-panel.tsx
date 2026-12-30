@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Preview, View } from '../../src/core/api.js';
 import { PAPERS } from '../../src/core/paper.js';
+import type { LostContent } from '../../src/core/types.js';
 
 interface Props {
   base: View;
@@ -22,7 +23,7 @@ export function PatchPanel({ base, preview, previewing, onPreviewing, skipped, o
       () => setCopied('failed'),
     );
 
-  const hidden = [...new Set(preview.hidden.map(({ selector }) => selector))];
+  const selectors = (content: LostContent[]) => [...new Set(content.map(({ selector }) => selector))].join(', ');
 
   return (
     <section class="patch" aria-label="Print patch">
@@ -38,9 +39,14 @@ export function PatchPanel({ base, preview, previewing, onPreviewing, skipped, o
           </li>
         ))}
       </ul>
-      {hidden.length > 0 && (
+      {preview.hidden.length > 0 && (
         <p class="loss" role="alert">
-          This patch hides content that printed before: <code>{hidden.join(', ')}</code>. Leave out the fix that causes it.
+          This patch hides content that printed before: <code>{selectors(preview.hidden)}</code>. Leave out the fix that causes it.
+        </p>
+      )}
+      {preview.unreadable.length > 0 && (
+        <p class="loss" role="alert">
+          This patch leaves text that is hard to read: <code>{selectors(preview.unreadable)}</code>. Give it another colour in your print styles, or leave out the fix that causes it.
         </p>
       )}
       <fieldset class="fixes">

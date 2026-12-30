@@ -8,10 +8,10 @@ import { defaultSearch, findBrowser } from './browser/detect.js';
 import { UserError } from './core/errors.js';
 import { resolveSetup } from './core/paper.js';
 import type { Target } from './core/target.js';
-import type { CheckResult, Finding, HiddenContent, Inspection, MarginName, Orientation, PaperName } from './core/types.js';
+import type { CheckResult, Finding, Inspection, MarginName, Orientation, PaperName } from './core/types.js';
 import { buildPatch } from './patch.js';
 import { PdfEngine } from './pdf/pdfium.js';
-import { hiddenContent } from './verify.js';
+import { losses, type Losses } from './verify.js';
 import { VERSION } from './version.js';
 
 export interface SessionOptions {
@@ -94,7 +94,7 @@ export class Session {
         followUps,
         remaining: [...new Set(allFindings(after).map(({ id }) => id))],
         introduced: introducedBy(findings, after),
-        hidden: hiddenBy(before, after),
+        ...lossesBetween(before, after),
         pages: before.renders.map(({ inspection }, i) => ({
           paper: inspection.setup.paper,
           before: inspection.sheets.length,
@@ -141,9 +141,10 @@ export function allFindings({ renders, crossPaper }: Audit): Finding[] {
   return [...renders.flatMap(({ inspection }) => inspection.findings), ...crossPaper];
 }
 
-/** Content that prints in the first audit and is missing from the second. */
-export function hiddenBy(before: Audit, after: Audit): HiddenContent[] {
-  return before.renders.flatMap(({ capture: original }, i) => hiddenContent(original, after.renders[i]!.capture));
+/** What the second audit no longer shows, or no longer shows readably, on any paper. */
+export function lossesBetween(before: Audit, after: Audit): Losses {
+  const all = before.renders.map(({ capture: original }, i) => losses(original, after.renders[i]!.capture));
+  return { hidden: all.flatMap(({ hidden }) => hidden), unreadable: all.flatMap(({ unreadable }) => unreadable) };
 }
 
 function introducedBy(findings: Finding[], after: Audit): Finding[] {

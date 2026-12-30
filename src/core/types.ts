@@ -80,7 +80,8 @@ export interface Inspection {
   notices: string[];
 }
 
-export interface HiddenContent {
+/** Something a reader could see before the patch and cannot see, or cannot read, after it. */
+export interface LostContent {
   paper: PaperName;
   selector: string;
   text: string;
@@ -95,7 +96,9 @@ export interface PatchResult {
   /** Problems that only exist with the patch. */
   introduced: Finding[];
   /** Content that printed without the patch and is missing with it. */
-  hidden: HiddenContent[];
+  hidden: LostContent[];
+  /** Text that the patch leaves in a colour too close to its background. */
+  unreadable: LostContent[];
   pages: { paper: PaperName; before: number; after: number }[];
 }
 

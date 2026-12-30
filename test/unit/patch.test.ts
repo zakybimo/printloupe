@@ -47,3 +47,12 @@ test('only the chosen findings are included', () => {
   expect(buildPatch(all, ['b'])).not.toContain('.a');
   expect(buildPatch(all, [])).toBe('');
 });
+
+test('a hidden element needs nothing else', () => {
+  const all = [
+    finding('a', [{ selector: '.nav', declarations: { display: 'none' } }]),
+    finding('b', [{ selector: '.nav', declarations: { color: '#111' } }]),
+  ];
+  expect(buildPatch(all)).toBe('@media print {\n  .nav {\n    display: none !important;\n  }\n}\n');
+  expect(buildPatch(all, ['b'])).toContain('color: #111 !important');
+});

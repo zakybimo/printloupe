@@ -1,5 +1,5 @@
 import { PAPERS } from '../core/paper.js';
-import type { CheckResult, Finding, Inspection } from '../core/types.js';
+import type { CheckResult, Finding, Inspection, LostContent } from '../core/types.js';
 
 export const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
@@ -22,13 +22,15 @@ export function describePatch(result: CheckResult, code = (selector: string) => 
   const changes = patch.pages
     .filter(({ before, after }) => before !== after)
     .map(({ paper, before, after }) => `${PAPERS[paper].label}: ${before} to ${plural(after, 'page')}`);
-  const { introduced, hidden } = patch;
-  const clean = cleared === ids.length && introduced.length === 0 && hidden.length === 0;
+  const { introduced, hidden, unreadable } = patch;
+  const clean = cleared === ids.length && introduced.length === 0 && hidden.length === 0 && unreadable.length === 0;
   const sentences = [`The generated patch clears ${clean ? 'all of them' : `${cleared} of ${ids.length}`}${changes.length > 0 ? ` (${changes.join(', ')})` : ''}.`];
   if (introduced.length > 0) {
     sentences.push(`It adds ${plural(introduced.length, 'new problem')}: ${some(introduced.map(({ rule, selector }) => `${rule} on ${code(selector)}`))}.`);
   }
-  if (hidden.length > 0) sentences.push(`It also hides content that printed before: ${some([...new Set(hidden.map(({ selector }) => code(selector)))])}.`);
+  const places = (content: LostContent[]) => some([...new Set(content.map(({ selector }) => code(selector)))]);
+  if (hidden.length > 0) sentences.push(`It also hides content that printed before: ${places(hidden)}.`);
+  if (unreadable.length > 0) sentences.push(`It also makes text hard to read: ${places(unreadable)}.`);
   return sentences.join(' ');
 }
 

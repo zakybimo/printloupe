@@ -17,7 +17,8 @@ export function buildPatch(findings: Finding[], ids?: string[]): string {
 
   const byBody = new Map<string, string[]>();
   for (const [selector, declarations] of bySelector) {
-    const body = [...declarations]
+    const needed = [...declarations].filter(([property]) => property === 'display' || declarations.get('display') !== 'none');
+    const body = needed
       .map(([property, value]) => `    ${property}: ${value}${isHint(property, value) ? '' : ' !important'};`)
       .join('\n');
     byBody.set(body, [...(byBody.get(body) ?? []), selector]);

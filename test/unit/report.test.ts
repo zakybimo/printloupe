@@ -17,7 +17,7 @@ const result = (findings: Finding[], extra: Partial<CheckResult> = {}): CheckRes
 });
 
 test('terminal output leads with the page count and ends with a verdict', () => {
-  const text = terminalReport(result([finding()], { patch: { css: 'x', followUps: [], remaining: [], introduced: [], hidden: [], pages: [{ paper: 'a4', before: 3, after: 2 }] } }), { color: false });
+  const text = terminalReport(result([finding()], { patch: { css: 'x', followUps: [], remaining: [], introduced: [], hidden: [], unreadable: [], pages: [{ paper: 'a4', before: 3, after: 2 }] } }), { color: false });
   expect(text).toContain('A4 portrait, default margins: 2 pages');
   expect(text).toContain('error  split-element  Table row is cut between pages 1 and 2 (2 elements)');
   expect(text).toContain('.items tr');
@@ -39,21 +39,21 @@ test('text from the page cannot send control codes to the terminal', () => {
 });
 
 test('a partial patch says what is left', () => {
-  const patch = { css: 'x', followUps: [], remaining: ['b'], introduced: [], hidden: [], pages: [{ paper: 'a4' as const, before: 2, after: 2 }] };
+  const patch = { css: 'x', followUps: [], remaining: ['b'], introduced: [], hidden: [], unreadable: [], pages: [{ paper: 'a4' as const, before: 2, after: 2 }] };
   const text = terminalReport(result([finding(), finding({ id: 'b' })], { patch }), { color: false });
   expect(text).toContain('The generated patch clears 1 of 2.');
 });
 
 test('markdown escapes table syntax and includes the patch', () => {
   const css = '@media print {}\n';
-  const text = markdownReport(result([finding({ selector: 'a|b', message: 'x | y' })], { patch: { css, followUps: [], remaining: [], introduced: [], hidden: [], pages: [] } }));
+  const text = markdownReport(result([finding({ selector: 'a|b', message: 'x | y' })], { patch: { css, followUps: [], remaining: [], introduced: [], hidden: [], unreadable: [], pages: [] } }));
   expect(text).toContain('| error | `split-element` | x \\| y (2 elements) | `a\\|b` | 1 |');
   expect(text).toContain('```css\n@media print {}\n```');
 });
 
 describe('a patch that is not a clean win says so', () => {
   const pages = [{ paper: 'a4' as const, before: 1, after: 4 }];
-  const base = { css: 'x', followUps: [], remaining: [], introduced: [], hidden: [], pages };
+  const base = { css: 'x', followUps: [], remaining: [], introduced: [], hidden: [], unreadable: [], pages };
   const introduced = [finding({ id: 'missing-thead-repeat:.t', rule: 'missing-thead-repeat', selector: '.t', fix: null })];
   const hidden = [{ paper: 'a4' as const, selector: '.total', text: 'TOTAL 900' }];
 
@@ -67,6 +67,12 @@ describe('a patch that is not a clean win says so', () => {
     const text = terminalReport(result([finding()], { patch: { ...base, hidden } }), { color: false });
     expect(text).not.toContain('all of them');
     expect(text).toContain('It also hides content that printed before: .total.');
+  });
+
+  test('text that became hard to read is named', () => {
+    const text = terminalReport(result([finding()], { patch: { ...base, unreadable: hidden } }), { color: false });
+    expect(text).not.toContain('all of them');
+    expect(text).toContain('It also makes text hard to read: .total.');
   });
 
   test('markdown and HTML carry the same warning, with selectors escaped', async () => {

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { changedRatio, contentExtent, darkRatio, type Raster } from '../../src/pdf/raster.js';
+import { backdrop, changedRatio, contentExtent, darkRatio, type Raster } from '../../src/pdf/raster.js';
 
 type Paint = [x: number, y: number, w: number, h: number, rgb: number];
 
@@ -43,4 +43,17 @@ test('changed ratio looks only inside the box and ignores faint differences', ()
   expect(changedRatio(on, off, { x: 0, y: 0, width: 20, height: 10 })).toBe(0.5);
   expect(changedRatio(on, off, { x: 10, y: 10, width: 10, height: 10 })).toBe(0);
   expect(changedRatio(on, off, { x: 30, y: 30, width: 10, height: 10 })).toBe(0);
+});
+
+test('the backdrop of a box is the colour that fills most of it', () => {
+  const page = canvas(20, 20, [0, 0, 10, 20, 0x0a141e]);
+  expect(backdrop(page, { x: 0, y: 0, width: 10, height: 20 }, [])).toEqual([10, 20, 30]);
+  expect(backdrop(page, { x: 9, y: 0, width: 11, height: 20 }, [])).toEqual([255, 255, 255]);
+  expect(backdrop(page, { x: -5, y: -5, width: 12, height: 40 }, [])).toEqual([10, 20, 30]);
+});
+
+test('a backdrop leaves out what other elements cover, unless they cover everything', () => {
+  const page = canvas(20, 20, [0, 0, 8, 20, 0x0a141e], [2, 2, 3, 3, 0xc80000]);
+  expect(backdrop(page, { x: 0, y: 0, width: 20, height: 20 }, [{ x: 8, y: 0, width: 12, height: 20 }])).toEqual([10, 20, 30]);
+  expect(backdrop(page, { x: 2, y: 2, width: 3, height: 3 }, [{ x: 0, y: 0, width: 20, height: 20 }])).toEqual([200, 0, 0]);
 });

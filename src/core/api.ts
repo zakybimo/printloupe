@@ -1,4 +1,4 @@
-import type { Finding, HiddenContent, Inspection, MarginName, Orientation, PaperName } from './types.js';
+import type { Finding, Inspection, LostContent, MarginName, Orientation, PaperName } from './types.js';
 
 /** What the workbench page and the local server say to each other. */
 
@@ -31,5 +31,7 @@ export interface Preview extends View {
   fixes: Finding[];
   enabled: string[];
   /** Content that prints without the patch and is missing with it. */
-  hidden: HiddenContent[];
+  hidden: LostContent[];
+  /** Text that is hard to read with it. */
+  unreadable: LostContent[];
 }

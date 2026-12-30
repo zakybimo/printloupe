@@ -13,7 +13,9 @@ const DARK_LUMA = 70;
 /** Rows that hold anything other than the page's own background colour, or null for an empty page. */
 export function contentExtent(raster: Raster, ignore: Box[] = []): { top: number; bottom: number } | null {
   const { width, height, data } = raster;
-  const [r, g, b] = commonColor(raster);
+  const colors = tally();
+  for (let i = 0; i < data.length; i += 16) colors.add(data, i);
+  const [r, g, b] = colors.commonest() ?? [255, 255, 255];
   let top = -1;
   let bottom = -1;
   for (let y = 0; y < height; y++) {
@@ -55,22 +57,40 @@ export function changedRatio(a: Raster, b: Raster, box: Box): number {
   return changed / ((right - left) * (bottom - top));
 }
 
+/** The colour behind an element: the most common one in its box, without the holes unless they cover all of it. */
+export function backdrop({ width, height, data }: Raster, box: Box, holes: Box[]): [number, number, number] {
+  const visible = tally();
+  const all = tally();
+  for (let y = Math.max(0, Math.floor(box.y)); y < Math.min(height, Math.ceil(box.y + box.height)); y++) {
+    const covered = holes.filter((hole) => y >= Math.floor(hole.y) && y < Math.ceil(hole.y + hole.height));
+    for (let x = Math.max(0, Math.floor(box.x)); x < Math.min(width, Math.ceil(box.x + box.width)); x++) {
+      const i = (y * width + x) * 4;
+      all.add(data, i);
+      if (!covered.some((hole) => x >= Math.floor(hole.x) && x < Math.ceil(hole.x + hole.width))) visible.add(data, i);
+    }
+  }
+  return visible.commonest() ?? all.commonest() ?? [255, 255, 255];
+}
+
 function distance(data: Uint8Array, i: number, r: number, g: number, b: number): number {
   return Math.max(Math.abs(data[i]! - r), Math.abs(data[i + 1]! - g), Math.abs(data[i + 2]! - b));
 }
 
-function commonColor({ data }: Raster): [number, number, number] {
+/** Counts pixels by colour. */
+function tally() {
   const counts = new Map<number, number>();
-  let best = 0xffffff;
+  let best: number | null = null;
   let bestCount = 0;
-  for (let i = 0; i < data.length; i += 16) {
-    const color = (data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!;
-    const count = (counts.get(color) ?? 0) + 1;
-    counts.set(color, count);
-    if (count > bestCount) {
-      best = color;
-      bestCount = count;
-    }
-  }
-  return [best >> 16, (best >> 8) & 255, best & 255];
+  return {
+    add(data: Uint8Array, i: number) {
+      const color = (data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!;
+      const count = (counts.get(color) ?? 0) + 1;
+      counts.set(color, count);
+      if (count > bestCount) {
+        best = color;
+        bestCount = count;
+      }
+    },
+    commonest: (): [number, number, number] | null => (best === null ? null : [best >> 16, (best >> 8) & 255, best & 255]),
+  };
 }

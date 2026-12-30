@@ -31,11 +31,18 @@ export interface ElementFacts {
   scrollCut: number;
   /** Pixels of content that stick out of the element while its overflow is visible. */
   spill: number;
+  /** What its text is painted with. */
   color: Rgba;
+  /** Its colour follows the parent, instead of a rule that happens to say the same. */
+  inheritsColor: boolean;
+  /** The background only shows through the letters. */
+  gradientText: boolean;
   background: Rgba;
   /** What the background looks like as one colour: the mean of an opaque gradient, or else the background colour. */
   surface: Rgba;
   backgroundImage: boolean;
+  /** The background holds a picture, so its colours are unknown. */
+  photo: boolean;
   keepsBackground: boolean;
   breakInside: string;
   breakAfter: string;
@@ -265,6 +272,7 @@ export function collectFacts(limit: number): PageFacts {
       else node.setAttribute('style', saved);
     }
 
+    const gradientText = style.webkitBackgroundClip === 'text' && parseColor(style.webkitTextFillColor)[3] < 0.5;
     const scrolls = style.overflowX === 'auto' || style.overflowX === 'scroll';
     elements.push({
       tag,
@@ -285,10 +293,13 @@ export function collectFacts(limit: number): PageFacts {
       rect: { left: rect.left, right: rect.right, width: rect.width, height: rect.height },
       scrollCut: scrolls ? Math.max(0, node.scrollWidth - node.clientWidth) : 0,
       spill: style.overflowX === 'visible' && !style.display.startsWith('inline') ? Math.max(0, node.scrollWidth - node.clientWidth) : 0,
-      color: parseColor(style.color),
+      color: gradientText ? surfaceOf(style) : parseColor(style.webkitTextFillColor),
+      inheritsColor: !gradientText && style.webkitTextFillColor === parentStyle?.webkitTextFillColor,
+      gradientText,
       background: parseColor(style.backgroundColor),
       surface: surfaceOf(style),
       backgroundImage: style.backgroundImage !== 'none',
+      photo: /url\(|image-set\(/.test(style.backgroundImage),
       keepsBackground: style.printColorAdjust === 'exact',
       breakInside: style.breakInside,
       breakAfter: style.breakAfter,
@@ -301,10 +312,28 @@ export function collectFacts(limit: number): PageFacts {
       interactive: node.matches('a, button, input, select, textarea, summary, nav, [role="button"], [role="link"], [role="navigation"]'),
     });
   }
+  settleInheritance();
   const shared = [...new Set(elements.filter(({ alone }) => !alone).map(({ group }) => group))].map(
     (group): PageFacts['shared'][number] => [group, matching(group).map((element) => indexOf.get(element) ?? -1)],
   );
   return { elements, shared, total, overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
+
+  /** A colour equal to the parent's may be inherited or declared. Recolouring the parent for a moment tells them apart. */
+  function settleInheritance(): void {
+    const depths: number[] = [];
+    for (const { parent } of elements) depths.push(parent < 0 ? 0 : depths[parent]! + 1);
+    // Dark text needs no new colour on white paper, so nobody asks where it comes from.
+    const unsure = elements.map((_, i) => i).filter((i) => elements[i]!.inheritsColor && elements[i]!.parent >= 0 && Math.max(...elements[i]!.color.slice(0, 3)) > 100);
+    // Parents and children take turns, so that a recoloured element never has to answer as well.
+    for (const turn of [0, 1]) {
+      const asked = unsure.filter((i) => depths[i]! % 2 === turn);
+      const parents = [...new Set(asked.map((i) => found[elements[i]!.parent]!))].filter((parent) => parent instanceof HTMLElement);
+      const saved = parents.map((parent) => safe(parent).getAttribute('style'));
+      for (const parent of parents) safe(parent).style.setProperty('color', 'rgb(1, 2, 3)', 'important');
+      for (const i of asked) elements[i]!.inheritsColor = getComputedStyle(found[i]!).color === 'rgb(1, 2, 3)';
+      parents.forEach((parent, k) => (saved[k] === null ? safe(parent).removeAttribute('style') : safe(parent).setAttribute('style', saved[k]!)));
+    }
+  }
 }
 
 // Gives element n the background colour n + 1. Backgrounds never move a page break.

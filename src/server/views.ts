@@ -3,7 +3,7 @@ import type { Preview, View } from '../core/api.js';
 import type { Target } from '../core/target.js';
 import type { Finding, PaperName } from '../core/types.js';
 import { buildPatch } from '../patch.js';
-import { allFindings, hiddenBy, type Audit, type AuditRequest, type Session } from '../session.js';
+import { allFindings, lossesBetween, type Audit, type AuditRequest, type Session } from '../session.js';
 
 export interface WorkbenchDocument {
   slug: string;
@@ -55,19 +55,19 @@ export class Views {
     const findings = allFindings(audit);
     const solution = await this.once(['solve', document.slug, request], async () => {
       const solved = await this.session.solve(document.target, request, findings);
-      return solved && { css: solved.css, followUps: solved.followUps, hidden: hiddenBy(audit, solved.after), view: this.store(document, solved.after) };
+      return solved && { css: solved.css, followUps: solved.followUps, losses: lossesBetween(audit, solved.after), view: this.store(document, solved.after) };
     });
     const fixes = fixable([...findings, ...(solution?.followUps ?? [])]);
     const enabled = fixes.map(({ id }) => id).filter((id) => !without.includes(id));
-    if (enabled.length === 0) return { ...view, css: '', fixes, enabled, hidden: [] };
-    if (solution && enabled.length === fixes.length) return { ...solution.view, css: solution.css, fixes, enabled, hidden: solution.hidden };
+    if (enabled.length === 0) return { ...view, css: '', fixes, enabled, hidden: [], unreadable: [] };
+    if (solution && enabled.length === fixes.length) return { ...solution.view, css: solution.css, fixes, enabled, ...solution.losses };
 
     const css = buildPatch(fixes, enabled);
     const chosen = await this.once(['patch', document.slug, request, css], async () => {
       const after = await this.session.audit(document.target, request, css);
-      return { hidden: hiddenBy(audit, after), view: this.store(document, after) };
+      return { losses: lossesBetween(audit, after), view: this.store(document, after) };
     });
-    return { ...chosen.view, css, fixes, enabled, hidden: chosen.hidden };
+    return { ...chosen.view, css, fixes, enabled, ...chosen.losses };
   }
 
   private base(document: WorkbenchDocument, request: AuditRequest): Promise<{ audit: Audit; view: View }> {
