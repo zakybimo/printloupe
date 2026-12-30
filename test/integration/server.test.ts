@@ -159,6 +159,23 @@ test('watching a page that links to a folder that does not exist still works', a
   await other.close();
 });
 
+// Windows and macOS open a file whatever the case of its name, and report the name on disk when it changes.
+test.skipIf(process.platform === 'linux')('a stylesheet linked in another case is watched too', async () => {
+  const file = join(folder, 'case.html');
+  await writeFile(join(folder, 'print.css'), 'p{color:red}');
+  await writeFile(file, page('<p>x</p>', 'PRINT.CSS'));
+  const documents = [{ slug: 'c', title: 'c', summary: '', target: resolveTarget(file) }];
+  const other = await startWorkbench({ session, documents, initial: { papers: ['a4'], orientation: 'portrait', margins: 'default' }, port: 0, watch: true });
+  await (await fetch(new URL('/api/view?doc=c&papers=a4', other.url))).json();
+  const events = (await fetch(new URL('/api/events', other.url))).body!.pipeThrough(new TextDecoderStream()).getReader();
+  await events.read();
+  await writeFile(join(folder, 'print.css'), 'p{color:blue}');
+  const next = await Promise.race([events.read(), new Promise<null>((done) => setTimeout(done, 3000, null))]);
+  await events.cancel();
+  await other.close();
+  expect(next?.value).toContain('event: reload');
+});
+
 test('a taken port is an error when asked for, and skipped otherwise', async () => {
   const blocker = createServer().listen(0, '127.0.0.1');
   await new Promise((done) => blocker.once('listening', done));
