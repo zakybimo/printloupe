@@ -27,6 +27,7 @@ test.each([
   ['horizontal-overflow', '<div class="wide" style="width:900px">x</div>'],
   ['horizontal-overflow', '<table class="t"><tr><td style="white-space:nowrap">' + 'word '.repeat(200) + '</td></tr></table>'],
   ['horizontal-overflow', '<div class="scroll" style="overflow:auto"><table class="t" style="width:1400px"><tr><td>a</td><td>b</td></tr></table></div>'],
+  ['horizontal-overflow', '<p>In place</p><div class="far" style="position:absolute;left:1800px;width:100px">Total 900</div>'],
   ['split-element', `${spacer(1000)}<div class="card" style="border:1px solid">a<br>b<br>c<br>d</div>`],
   ['orphan-heading', `${spacer(1020)}<h2>Title</h2>${'<p>text</p>'.repeat(9)}`],
   ['missing-thead-repeat', `<style>thead{display:table-row-group}</style><table class="t"><thead><tr><th>h</th></tr></thead><tbody>${'<tr><td>x</td></tr>'.repeat(80)}</tbody></table>`],
