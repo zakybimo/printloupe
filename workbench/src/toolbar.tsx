@@ -19,6 +19,7 @@ interface Props {
   onMarkers(on: boolean): void;
   loupe: boolean;
   onLoupe(on: boolean): void;
+  shortcuts: boolean;
   zoom: number;
   onZoomIn: (() => void) | null;
   onZoomOut: (() => void) | null;
@@ -29,6 +30,7 @@ interface Props {
 export function Toolbar(props: Props) {
   const { choices, onChange } = props;
   const roll = choices.papers.includes('thermal');
+  const hint = (text: string, key: string) => (props.shortcuts ? `${text} (${key})` : text);
   return (
     <section class="toolbar" aria-label="Page setup and view">
       <fieldset class="segments papers">
@@ -70,7 +72,7 @@ export function Toolbar(props: Props) {
           ))}
         </select>
       </label>
-      <label class="field" title="Browsers print without backgrounds by default (B)">
+      <label class="field" title={hint('Browsers print without backgrounds by default', 'B')}>
         <input type="checkbox" checked={props.backgrounds} onChange={(event) => props.onBackgrounds(event.currentTarget.checked)} />
         Background graphics
       </label>
@@ -78,7 +80,7 @@ export function Toolbar(props: Props) {
         <input type="checkbox" checked={props.markers} onChange={(event) => props.onMarkers(event.currentTarget.checked)} />
         Markers
       </label>
-      <button type="button" aria-pressed={props.loupe} onClick={() => props.onLoupe(!props.loupe)} title="Magnify the printed page (L)">
+      <button type="button" aria-pressed={props.loupe} onClick={() => props.onLoupe(!props.loupe)} title={hint('Magnify the printed page', 'L')}>
         Loupe
       </button>
       <div class="zoom">

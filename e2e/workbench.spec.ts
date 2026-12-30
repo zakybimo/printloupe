@@ -238,6 +238,51 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+test('single-key shortcuts can be turned off for good and back on', async ({ page, demo }) => {
+  const toggle = page.getByRole('checkbox', { name: 'Single-key shortcuts' });
+  const results = () =>
+    page.evaluate(() => ({
+      finding: document.querySelector('.finding[aria-expanded="true"] .problem')?.textContent ?? null,
+      loupe: document.querySelector('.lens-area') !== null,
+      backgrounds: document.querySelector<HTMLInputElement>('.toolbar [type="checkbox"]')!.checked,
+      cleared: document.querySelector('.cleared') !== null,
+    }));
+  const untouched = { finding: null, loupe: false, backgrounds: true, cleared: false };
+  const patchReady = () => expect(page.getByRole('region', { name: 'Print patch' }).locator('pre')).toBeVisible();
+  const pressAll = async () => {
+    for (const key of ['j', 'j', 'k', 'l', 'b', 'p']) await page.keyboard.press(key);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  };
+
+  await open(page, demo);
+  await patchReady();
+  await expect(toggle).toBeChecked();
+  await toggle.focus();
+  await page.keyboard.press('Space');
+  await expect(toggle).not.toBeChecked();
+  await pressAll();
+  expect(await results()).toEqual(untouched);
+
+  await page.reload();
+  await ready(page);
+  await patchReady();
+  await expect(toggle).not.toBeChecked();
+  await pressAll();
+  expect(await results()).toEqual(untouched);
+
+  await page.getByRole('button', { name: 'Loupe' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.lens-area')).toHaveCount(0);
+
+  await toggle.focus();
+  await page.keyboard.press('Space');
+  await pressAll();
+  await expect.poll(results).toEqual({ finding: 'Page 3 is blank', loupe: true, backgrounds: false, cleared: true });
+
+  await page.reload();
+  await expect(toggle).toBeChecked();
+});
+
 test('no step is lost when j is pressed faster than the screen repaints', async ({ page, demo }) => {
   await open(page, demo);
   await page.evaluate(async () => {
@@ -284,6 +329,11 @@ test('fits a phone, with targets large enough to tap', async ({ browser, demo })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.getByRole('button', { name: 'Zoom out' }).click();
   await expect.poll(width).toBeLessThan(fitted * 1.05);
+
+  await expect(page.getByRole('region', { name: 'Print patch' }).locator('pre')).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole('checkbox', { name: 'Single-key shortcuts' }).uncheck();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await context.close();
 });
 

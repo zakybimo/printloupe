@@ -74,6 +74,7 @@ Reading this as: a precision inspection tool for front-end developers, in a DevT
 - **Motif:** crop marks at sheet corners, a dashed printable-area guide, and the loupe: a circular magnifier over the real PDF raster. It works from the pointer or the arrow keys.
 - **Motion:** state changes only. Nothing loops.
 - **Theme:** light and dark, following the system until the user picks one.
+- **Shortcuts:** single letters, listed below the results with a switch to turn them off (WCAG 2.1.4). Escape and the loupe's arrow keys always work.
 - **States:** rendering, failed with retry, no findings, server disconnected.
 - **Small screens:** controls wrap, then sheets, findings and patch stack in that order.
 

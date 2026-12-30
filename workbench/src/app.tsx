@@ -6,6 +6,7 @@ import { mergeFindings } from './findings.js';
 import { FindingsPanel } from './findings-panel.js';
 import { PatchPanel } from './patch-panel.js';
 import { fitZoom, Sheets } from './sheets.js';
+import { ShortcutsPanel, shortcutsEnabled, storeShortcuts } from './shortcuts.js';
 import { chooseTheme, currentTheme } from './theme.js';
 import { Toolbar } from './toolbar.js';
 
@@ -30,6 +31,7 @@ export function App() {
   const [stageWidth, setStageWidth] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [theme, setTheme] = useState(currentTheme);
+  const [shortcuts, setShortcuts] = useState(shortcutsEnabled);
   const stage = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -99,6 +101,8 @@ export function App() {
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement).matches('select, input:not([type=checkbox], [type=radio])')) return;
+      if (event.key === 'Escape') setLoupe(false);
+      if (!shortcuts) return;
       const step = event.key === 'j' ? 1 : event.key === 'k' ? -1 : 0;
       if (step && findings.length > 0) {
         const at = findings.findIndex(({ id }) => id === selected);
@@ -107,11 +111,10 @@ export function App() {
       } else if (event.key === 'l') setLoupe((on) => !on);
       else if (event.key === 'b') setBackgrounds((on) => !on);
       else if (event.key === 'p' && preview) setPreviewing((on) => !on);
-      else if (event.key === 'Escape') setLoupe(false);
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [findings, selected, preview]);
+  }, [findings, selected, preview, shortcuts]);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setStageWidth(entry!.contentRect.width));
@@ -184,6 +187,7 @@ export function App() {
           onMarkers={setMarkers}
           loupe={loupe}
           onLoupe={setLoupe}
+          shortcuts={shortcuts}
           zoom={zoom}
           onZoomIn={larger ? () => setZoom(larger) : null}
           onZoomOut={smaller ? () => setZoom(smaller) : null}
@@ -230,6 +234,13 @@ export function App() {
               )}
             </>
           )}
+          <ShortcutsPanel
+            enabled={shortcuts}
+            onEnabled={(on) => {
+              storeShortcuts(on);
+              setShortcuts(on);
+            }}
+          />
           {state && <p class="colophon">{state.browser}. {state.watching ? 'Watching local files for changes.' : 'Not watching for changes.'}</p>}
         </aside>
       </div>

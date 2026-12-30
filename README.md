@@ -31,7 +31,7 @@ npx printloupe http://localhost:3000/invoices/42 --paper a4,letter --open
 
 The workbench renders on A4, US Letter, US Legal or an 80 mm thermal roll, in both orientations and with four margin sizes. You can put A4 next to Letter, switch background graphics off, and leave single fixes out of the patch. With `--watch` it prints again when the HTML or any local file it loads changes.
 
-Keys: `j` and `k` step through the findings, `l` toggles the loupe, `b` the background graphics, `p` the patch.
+Keys: `j` and `k` step through the findings, `l` toggles the loupe, `b` the background graphics, `p` the patch. If they get in the way, for example with speech input, untick **Single-key shortcuts** below the results. The browser remembers it.
 
 ## Check in CI
 

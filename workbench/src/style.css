@@ -28,7 +28,7 @@ button, select, input { font: inherit; color: inherit; }
 button, select, a, summary, label, [type="checkbox"], [type="radio"] { cursor: pointer; }
 :disabled, :disabled label, fieldset:disabled label { cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-code, pre { font-family: var(--mono); font-size: 12px; }
+code, pre, kbd { font-family: var(--mono); font-size: 12px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .quiet { color: var(--quiet); }
 
@@ -154,6 +154,10 @@ pre { max-height: 300px; margin: 12px 0; padding: 12px; overflow: auto; backgrou
 .strong { min-height: 34px; padding: 0 16px; font-weight: 650; color: var(--on-cyan); background: var(--cyan); border: 1px solid var(--cyan); border-radius: 4px; }
 .strong:hover { color: var(--cyan); background: var(--raised); }
 .strong:active { transform: translateY(1px); }
+.shortcuts { margin-top: 28px; }
+.shortcuts ul { padding-left: 22px; list-style: none; }
+.shortcuts li { display: grid; grid-template-columns: 38px minmax(0, 1fr); }
+.shortcuts kbd { display: inline-block; width: 16px; color: var(--ink); }
 .colophon { margin-top: 28px; color: var(--quiet); }
 .message { max-width: 60ch; margin: 12vh auto 0; padding: 0 16px; }
 .message p { margin: 8px 0 16px; overflow-wrap: anywhere; }
