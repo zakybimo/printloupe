@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { withoutFolders } from '../../src/cli/main.js';
+import { withoutFolders } from '../../src/core/errors.js';
 
 test.each([
   ["EISDIR: illegal operation, open 'C:\\Users\\Jo Smith\\out\\report.html'\n    at async open (node:fs)", "EISDIR: illegal operation, open 'report.html'"],

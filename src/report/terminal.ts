@@ -1,10 +1,18 @@
 import { styleText } from 'node:util';
-import type { CheckResult, Finding } from '../core/types.js';
+import type { AuditSummary, CheckResult, Finding } from '../core/types.js';
 import { countSuffix, describeInk, describePatch, describeSetup, everyFinding, plural, printable } from './shared.js';
 
 const COLORS = { error: 'red', warn: 'yellow', info: 'cyan', note: 'dim' } as const;
 
-export function terminalReport(result: CheckResult, { color }: { color: boolean }): string {
+export function terminalReport(result: CheckResult, options: { color: boolean }): string {
+  const lines = overview(result, options);
+  const patch = everyFinding(result).length > 0 ? describePatch(result) : null;
+  if (patch) lines.push(`${printable(patch)} See it with "printloupe inspect", or get the CSS from --markdown or --json.`);
+  return `${lines.join('\n')}\n`;
+}
+
+/** The pages, the findings with what was measured, and the totals. */
+export function overview(result: AuditSummary, { color } = { color: false }): string[] {
   const paint = (format: Parameters<typeof styleText>[0], text: string) => (color ? styleText(format, printable(text), { validateStream: false }) : printable(text));
   const label = (kind: keyof typeof COLORS) => paint(COLORS[kind], kind.padEnd(5));
   const describe = (finding: Finding) => [
@@ -26,8 +34,6 @@ export function terminalReport(result: CheckResult, { color }: { color: boolean 
   } else {
     const { error, warn, info } = result.summary;
     lines.push(`${plural(error, 'error')}, ${plural(warn, 'warning')}${info > 0 ? `, ${info} for information` : ''}`);
-    const patch = describePatch(result);
-    if (patch) lines.push(`${printable(patch)} See it with "printloupe inspect", or get the CSS from --markdown or --json.`);
   }
-  return `${lines.join('\n')}\n`;
+  return lines;
 }

@@ -38,8 +38,14 @@ export interface DemoCommand extends BrowserOptions {
   port: number | null;
 }
 
-type Topic = 'inspect' | 'check' | 'demo';
-export type Command = InspectCommand | CheckCommand | DemoCommand | { command: 'help'; topic: Topic | null } | { command: 'version' };
+export interface McpCommand extends BrowserOptions {
+  command: 'mcp';
+  root: string;
+  remote: boolean;
+}
+
+type Topic = 'inspect' | 'check' | 'demo' | 'mcp';
+export type Command = InspectCommand | CheckCommand | DemoCommand | McpCommand | { command: 'help'; topic: Topic | null } | { command: 'version' };
 
 const COMMON = { help: { type: 'boolean', short: 'h' }, browser: { type: 'string' }, 'no-sandbox': { type: 'boolean' } } satisfies ParseArgsOptionsConfig;
 const PAGE = { paper: { type: 'string' }, landscape: { type: 'boolean' }, margins: { type: 'string' } } satisfies ParseArgsOptionsConfig;
@@ -50,6 +56,7 @@ export function parseCli(argv: string[]): Command {
   if (first === undefined || first === '-h' || first === '--help' || first === 'help') return { command: 'help', topic: null };
   if (first === 'check') return parseCheck(argv.slice(1));
   if (first === 'demo') return parseDemo(argv.slice(1));
+  if (first === 'mcp') return parseMcp(argv.slice(1));
   return parseInspect(first === 'inspect' ? argv.slice(1) : argv);
 }
 
@@ -104,6 +111,13 @@ function parseDemo(args: string[]): Command {
   if (values.help) return { command: 'help', topic: 'demo' };
   if (positionals.length > 0) throw new UserError('demo takes no target. Use "printloupe inspect" for your own page.');
   return { command: 'demo', open: !values['no-open'], port: parsePort(values.port), ...browserOptions(values) };
+}
+
+function parseMcp(args: string[]): Command {
+  const { values, positionals } = parse(args, { ...COMMON, root: { type: 'string' }, 'allow-remote': { type: 'boolean' } });
+  if (values.help) return { command: 'help', topic: 'mcp' };
+  if (positionals.length > 0) throw new UserError('mcp takes no target. The client names a page in each call, and --root sets the folder it can read.');
+  return { command: 'mcp', root: values.root ?? '.', remote: values['allow-remote'] ?? false, ...browserOptions(values) };
 }
 
 function parse<T extends ParseArgsOptionsConfig>(args: string[], options: T) {

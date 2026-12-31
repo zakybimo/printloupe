@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { plural } from '../audit/model.js';
 import { averageInk, inkOf } from '../core/ink.js';
 import { PAPERS } from '../core/paper.js';
-import type { CheckResult, Finding, Inspection, LostContent } from '../core/types.js';
+import type { AuditSummary, CheckResult, Finding, Inspection, LostContent } from '../core/types.js';
 
 export { plural };
 
@@ -33,7 +33,7 @@ export function describeInk({ sheets }: Inspection): string {
   return `Ink per page: ${on}. Without background graphics: ${off}.`;
 }
 
-export function everyFinding(result: CheckResult): Finding[] {
+export function everyFinding(result: AuditSummary): Finding[] {
   return [...result.papers.flatMap(({ findings }) => findings), ...result.crossPaper];
 }
 

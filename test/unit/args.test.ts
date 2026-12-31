@@ -19,8 +19,14 @@ describe('parseCli', () => {
     expect(parseCli(['demo', '--no-open'])).toMatchObject({ open: false });
   });
 
+  test('mcp stays in the working folder and on this computer unless told otherwise', () => {
+    expect(parseCli(['mcp'])).toEqual({ command: 'mcp', root: '.', remote: false, browser: undefined, sandbox: undefined });
+    expect(parseCli(['mcp', '--root', 'site', '--allow-remote'])).toMatchObject({ root: 'site', remote: true });
+    expect(parseCli(['mcp', '--help'])).toEqual({ command: 'help', topic: 'mcp' });
+  });
+
   test('the sandbox is only given up when asked', () => {
-    for (const argv of [['a.html'], ['check', 'a.html'], ['demo']]) {
+    for (const argv of [['a.html'], ['check', 'a.html'], ['demo'], ['mcp']]) {
       expect(parseCli(argv)).toMatchObject({ sandbox: undefined });
       expect(parseCli([...argv, '--no-sandbox'])).toMatchObject({ sandbox: false });
     }
@@ -42,6 +48,7 @@ describe('parseCli', () => {
     [['a.html', '--port', '70000'], '--port needs a number'],
     [['a.html', '--colour'], '--colour'],
     [['demo', 'a.html'], 'demo takes no target'],
+    [['mcp', 'a.html'], 'mcp takes no target'],
   ])('%j is refused', (argv, message) => {
     expect(() => parseCli(argv)).toThrow(message);
   });

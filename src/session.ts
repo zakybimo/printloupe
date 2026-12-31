@@ -8,7 +8,7 @@ import { defaultSearch, findBrowser } from './browser/detect.js';
 import { UserError } from './core/errors.js';
 import { resolveSetup } from './core/paper.js';
 import type { Target } from './core/target.js';
-import type { CheckResult, Finding, Inspection, MarginName, Orientation, PaperName } from './core/types.js';
+import type { AuditSummary, CheckResult, CssTrial, Finding, Inspection, MarginName, Orientation, PaperName, PatchResult } from './core/types.js';
 import { buildPatch } from './patch.js';
 import { PdfEngine } from './pdf/pdfium.js';
 import { losses, type Losses } from './verify.js';
@@ -66,6 +66,11 @@ export class Session {
     }
   }
 
+  /** False once the browser was closed or crashed. */
+  get connected(): boolean {
+    return this.browser.isConnected();
+  }
+
   async audit(target: Target, request: AuditRequest, patchCss = ''): Promise<Audit> {
     const { papers, orientation = 'portrait', margins = 'default' } = request;
     const { browser, engine } = this;
@@ -93,25 +98,36 @@ export class Session {
         css,
         followUps,
         remaining: [...new Set(allFindings(after).map(({ id }) => id))],
-        introduced: introducedBy(findings, after),
-        ...lossesBetween(before, after),
-        pages: before.renders.map(({ inspection }, i) => ({
-          paper: inspection.setup.paper,
-          before: inspection.sheets.length,
-          after: after.renders[i]!.inspection.sheets.length,
-        })),
+        ...changesBetween(before, after),
       };
     }
     return {
       tool: 'printloupe',
       version: VERSION,
-      target: target.shown,
-      browser: this.browserName,
-      papers: before.renders.map(({ inspection }) => inspection),
-      crossPaper: before.crossPaper,
-      summary: summarize(findings),
+      ...this.summary(target, before),
       patch,
       audit: before,
+    };
+  }
+
+  /** Prints the page as it is and with the given CSS, and compares the two. */
+  async tryCss(target: Target, request: AuditRequest, css: string): Promise<CssTrial> {
+    const [before, after] = await Promise.all([this.audit(target, request), this.audit(target, request, css)]);
+    const remaining = new Set(allFindings(after).map(({ id }) => id));
+    return {
+      ...this.summary(target, after),
+      cleared: allFindings(before).filter(({ id }) => !remaining.has(id)),
+      ...changesBetween(before, after),
+    };
+  }
+
+  private summary(target: Target, audit: Audit): AuditSummary {
+    return {
+      target: target.shown,
+      browser: this.browserName,
+      papers: audit.renders.map(({ inspection }) => inspection),
+      crossPaper: audit.crossPaper,
+      summary: summarize(allFindings(audit)),
     };
   }
 
@@ -149,6 +165,18 @@ export function lossesBetween(before: Audit, after: Audit, deadline = DEADLINE):
   };
   const all = before.renders.map(({ capture: original }, i) => losses(original, after.renders[i]!.capture, inTime));
   return { hidden: all.flatMap(({ hidden }) => hidden), unreadable: all.flatMap(({ unreadable }) => unreadable) };
+}
+
+function changesBetween(before: Audit, after: Audit): Pick<PatchResult, 'introduced' | 'hidden' | 'unreadable' | 'pages'> {
+  return {
+    introduced: introducedBy(allFindings(before), after),
+    ...lossesBetween(before, after),
+    pages: before.renders.map(({ inspection }, i) => ({
+      paper: inspection.setup.paper,
+      before: inspection.sheets.length,
+      after: after.renders[i]!.inspection.sheets.length,
+    })),
+  };
 }
 
 function introducedBy(findings: Finding[], after: Audit): Finding[] {

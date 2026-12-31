@@ -1,8 +1,8 @@
 # Third-party notices
 
 The published package bundles the following work in `dist/workbench`. Runtime dependencies
-(`playwright-core`, Apache-2.0, and `@embedpdf/pdfium`, MIT with PDFium under BSD-3-Clause and
-Apache-2.0) are installed separately and carry their own license files.
+(`playwright-core` and `@modelcontextprotocol/server`, Apache-2.0, `zod`, MIT, and
+`@embedpdf/pdfium`, MIT with PDFium under BSD-3-Clause and Apache-2.0) are installed separately and carry their own license files.
 
 ## Preact
 

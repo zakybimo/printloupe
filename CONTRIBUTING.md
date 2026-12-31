@@ -35,6 +35,7 @@ Browser behaviour is never mocked. If a rule depends on how Chromium breaks a pa
 | `src/session.ts` | Audits, and patches that are checked by printing again |
 | `src/report`, `src/cli` | Output formats and commands |
 | `src/server`, `workbench` | The local server and its Preact page |
+| `src/mcp` | The MCP server: its tools, what they may open, and their text |
 | `samples` | The demo documents. `test/integration/samples.test.ts` pins what they show |
 
 ## Adding or changing a rule

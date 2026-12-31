@@ -64,7 +64,7 @@ CSS written in the workbench goes through the same print, audit and comparison. 
 
 - **Browser:** `playwright-core`, so installing printloupe downloads no browser. Lookup order: `--browser` or `PRINTLOUPE_BROWSER`, the matching Playwright build, any other installed Playwright Chromium (newest first), Chrome, Edge. Failure lists every place checked and the command that fixes it.
 - **PDF engine:** `@embedpdf/pdfium` (MIT). It is Chrome's PDF engine compiled to WebAssembly, has no native build step, and exposes page objects as well as rasterising. MuPDF is AGPL. pdf.js needs a native canvas.
-- **Runtime dependencies:** those two only. Arguments use `node:util`, watching uses `node:fs`, PNG encoding uses `node:zlib`.
+- **Runtime dependencies:** those two, plus `@modelcontextprotocol/server` and `zod` for the MCP server. Only `printloupe mcp` loads the last two. The SDK is version 2, because version 1 also installs Express and Hono. Arguments use `node:util`, watching uses `node:fs`, PNG encoding uses `node:zlib`.
 - **Papers:** A4, Letter, Legal, and an 80 x 200 mm slice for thermal rolls, which ignores landscape.
 - **Margins:** none 0, narrow 5 mm, default 10 mm, wide 25 mm. On the thermal roll 0, 2, 4 and 8 mm. If `@page` overrides them on any side, turns the sheet, or sets a page size of its own, the result says so.
 - **Exit codes:** 0 pass, 1 findings at or above `--fail-on` (default `error`), 2 usage or runtime failure.
@@ -76,6 +76,17 @@ CSS written in the workbench goes through the same print, audit and comparison. 
 - **Watch:** watches the local files Chromium actually requested, not a glob. Files in folders that do not exist are skipped.
 - **Render cache:** the server keeps the last 24 renders. When a sheet on screen is no longer among them, or printloupe was restarted, the workbench renders the page again.
 - **Layout:** `tsc` builds the Node side and Vite builds a Preact workbench into `dist/workbench`.
+
+## MCP server
+
+`printloupe mcp` speaks the Model Context Protocol on stdin and stdout. It is a thin consumer of `Session`, like the CLI and the workbench.
+
+- **Tools:** `check_print` audits and returns the tested patch, `try_css` compares the page with and without given CSS, and `view_sheet` returns one sheet as a PNG with 1500 pixels on its longer side. All three are read-only. The model edits the stylesheet with its own tools, so the user sees and approves that change where they always do.
+- **Text, not JSON:** the results are the terminal report without colours. The JSON holds the position of every fragment, which costs a model context and helps it little. At most 30 findings are listed per paper.
+- **Always fresh:** every call prints again, because the file has usually just been edited. One browser is kept for all calls. It starts with the first call, and again if it has died.
+- **What it may open:** a model can be talked into opening something by the text it reads. So files have to be inside `--root`, after following links, and pages have to be on this computer unless `--allow-remote` is given. A path is compared before the disk is touched, because looking up a Windows network path already contacts its server.
+- **What the page may open:** the same limits hold in the browser for local files, including frames, and for the page the tab ends up on. A page still loads its own images, styles and scripts from the web, as it does everywhere else.
+- **Errors** come back as tool results, so the model can read them and correct its call.
 
 ## Workbench direction
 

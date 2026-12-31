@@ -91,6 +91,41 @@ jobs:
       - run: npx printloupe check public/invoice.html --paper a4,letter --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
+## Use it from an AI assistant
+
+`printloupe mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. With it, an assistant can check a page, test its own CSS and look at the printed sheets while it works on your stylesheet.
+
+In Claude Code, run this in your project:
+
+```sh
+claude mcp add printloupe -- npx -y printloupe mcp
+```
+
+Other clients take a configuration like this one. Name the folder with your pages, because these clients rarely start in it:
+
+```json
+{
+  "mcpServers": {
+    "printloupe": {
+      "command": "npx",
+      "args": ["-y", "printloupe", "mcp", "--root", "/path/to/your/project"]
+    }
+  }
+}
+```
+
+Then ask for something like "check how invoice.html prints on A4 and Letter, and fix it".
+
+| Tool | What the assistant gets |
+| --- | --- |
+| `check_print` | The problems with their selectors and measurements, and a patch that was tested by printing again |
+| `try_css` | What its own CSS clears, leaves or breaks, compared with the page as it is |
+| `view_sheet` | A picture of one printed page, with or without background graphics |
+
+The tools never change your files. They open files in the working folder, or the one given with `--root`, and pages on this computer, such as a local dev server. `--allow-remote` adds pages on other hosts. `--browser` and `--no-sandbox` work as they do for `check`.
+
+A page being checked can still load images, styles and scripts from the web, and its text reaches the assistant. Only check pages you would let the assistant read.
+
 ## Rules
 
 | Rule | Level | Reports |

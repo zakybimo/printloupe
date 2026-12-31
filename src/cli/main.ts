@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, parse, resolve } from 'node:path';
-import { UserError } from '../core/errors.js';
+import { errorMessage } from '../core/errors.js';
 import { resolveTarget } from '../core/target.js';
 import { htmlReport } from '../report/html.js';
 import { markdownReport } from '../report/markdown.js';
@@ -39,18 +39,17 @@ export async function run(argv: string[], io: Io): Promise<number> {
       case 'demo':
         await serve(command, io);
         return 0;
+      case 'mcp': {
+        // Loaded here, because no other command needs the protocol libraries.
+        const { serveMcp } = await import('../mcp/serve.js');
+        await serveMcp(command, io);
+        return 0;
+      }
     }
   } catch (error) {
-    const message = error instanceof UserError ? error.message : withoutFolders(error instanceof Error ? error.message : String(error));
-    io.err(`printloupe: ${printableLines(message)}\n`);
+    io.err(`printloupe: ${printableLines(errorMessage(error))}\n`);
     return 2;
   }
-}
-
-/** The first line of an unexpected error, with files named but not where they are stored. */
-export function withoutFolders(message: string): string {
-  const [line = ''] = message.split('\n');
-  return line.replace(/(['"])(?:file:\/\/|[a-z]:)?[\\/][^'"]*[\\/]([^'"]*)\1/gi, '$1$2$1').replace(/(?<![\w:/])(?:file:\/\/\/?)?(?:[a-z]:)?[\\/](?:[^\s\\/'"()]+[\\/])+/gi, '').trim();
 }
 
 async function check(command: CheckCommand, io: Io): Promise<number> {

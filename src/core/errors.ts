@@ -2,3 +2,15 @@
 export class UserError extends Error {
   override name = 'UserError';
 }
+
+/** What to tell the user about any error: a line without a stack trace or the folders of this computer. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof UserError) return error.message;
+  return withoutFolders(error instanceof Error ? error.message : String(error));
+}
+
+/** The first line of an unexpected error, with files named but not where they are stored. */
+export function withoutFolders(message: string): string {
+  const [line = ''] = message.split('\n');
+  return line.replace(/(['"])(?:file:\/\/|[a-z]:)?[\\/][^'"]*[\\/]([^'"]*)\1/gi, '$1$2$1').replace(/(?<![\w:/])(?:file:\/\/\/?)?(?:[a-z]:)?[\\/](?:[^\s\\/'"()]+[\\/])+/gi, '').trim();
+}

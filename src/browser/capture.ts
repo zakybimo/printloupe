@@ -55,7 +55,9 @@ async function measure(context: BrowserContext, { engine, target, setup, patchCs
   page.on('request', (request) => {
     if (request.url().startsWith('file:')) files.add(request.url());
   });
+  const limits = await limit(page, target);
   await load(page, target);
+  limits.check();
   await page.evaluate(applyCss, STILL_CSS);
   if (patchCss) await page.evaluate(applyCss, patchCss);
   await page.emulateMedia({ media: 'print' });
@@ -80,8 +82,14 @@ async function measure(context: BrowserContext, { engine, target, setup, patchCs
   await page.evaluate(paintProbe);
   const probe = engine.fills(await print(true));
 
+  limits.check();
+
   const shrunk = scale < 0.995 && overflow > 1;
   const notices: string[] = [];
+  if (limits.refused.size > 0) {
+    const [files, were] = limits.refused.size === 1 ? ['file', 'was'] : ['files', 'were'];
+    notices.push(`${limits.refused.size} local ${files} outside the allowed folder ${were} not loaded, so the page may look different.`);
+  }
   if (probe.length !== outlines.length) {
     notices.push('A script on the page changed its layout while it was being measured, so finding positions are approximate.');
   }
@@ -126,6 +134,35 @@ async function setsPageSize(page: Page, engine: PdfEngine, { widthPt, heightPt }
 function marginsDiffer({ printable, widthPt, heightPt }: Outline, { marginMm }: PageSetup): boolean {
   const { x, y, width, height } = printable;
   return [x, y, widthPt - x - width, heightPt - y - height].some((margin) => Math.abs(margin - marginMm * MM_TO_PT) > 3);
+}
+
+/** Holds the page to what its target allows. A redirect cannot be stopped on the way, so `check` refuses where it ended. */
+async function limit(page: Page, { allows, shown }: Target): Promise<{ refused: Set<string>; check(): void }> {
+  const refused = new Set<string>();
+  let strayed: string | null = null;
+  if (allows) {
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame() && !allows(frame.url())) strayed ??= frame.url();
+    });
+    await page.route(
+      () => true,
+      (route, request) => {
+        const url = request.url();
+        const local = url.startsWith('file:');
+        const leaves = request.isNavigationRequest() && request.frame() === page.mainFrame();
+        if ((!local && !leaves) || allows(url)) return route.continue();
+        if (leaves) strayed ??= url;
+        else refused.add(url);
+        return route.abort('accessdenied');
+      },
+    );
+  }
+  return {
+    refused,
+    check() {
+      if (strayed) throw new UserError(`${shown} moved on to ${URL.parse(strayed)?.host || 'another page'}, which may not be opened.`);
+    },
+  };
 }
 
 async function load(page: Page, target: Target): Promise<void> {

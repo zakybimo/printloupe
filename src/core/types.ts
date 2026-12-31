@@ -106,14 +106,23 @@ export interface PatchResult {
   pages: { paper: PaperName; before: number; after: number }[];
 }
 
-export interface CheckResult {
-  tool: 'printloupe';
-  version: string;
+export interface AuditSummary {
   target: string;
   browser: string;
   papers: Inspection[];
   /** Findings that compare papers and so belong to none of them. */
   crossPaper: Finding[];
   summary: Record<Severity, number>;
+}
+
+export interface CheckResult extends AuditSummary {
+  tool: 'printloupe';
+  version: string;
   patch: PatchResult | null;
+}
+
+/** The page printed with CSS from outside, and how that differs from the page as it is. */
+export interface CssTrial extends AuditSummary, Pick<PatchResult, 'introduced' | 'hidden' | 'unreadable' | 'pages'> {
+  /** Problems the CSS solves. */
+  cleared: Finding[];
 }

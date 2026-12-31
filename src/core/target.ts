@@ -10,6 +10,8 @@ export interface Target {
   shown: string;
   /** Absolute path when the target is a local file. */
   file: string | null;
+  /** Limits the local files the page can load and the pages it can move on to. Without it there are none. */
+  allows?: (url: string) => boolean;
 }
 
 export function resolveTarget(input: string, cwd = process.cwd()): Target {

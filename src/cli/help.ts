@@ -39,6 +39,16 @@ Options:
   -p, --port <number>   Port to listen on (default: 4747, or the next free one)
 ${BROWSER_OPTIONS}
 `,
+  mcp: `Usage: printloupe mcp [options]
+
+Runs an MCP server on stdin and stdout, so an AI assistant can check pages.
+Started by the assistant, not by hand.
+
+Options:
+  --root <folder>       Only open files in this folder (default: the working folder)
+  --allow-remote        Also open pages on other hosts, not just this computer
+${BROWSER_OPTIONS}
+`,
 };
 
 export function helpText(topic: keyof typeof TOPICS | null): string {
@@ -49,6 +59,7 @@ Usage:
   printloupe <url-or-html-file>         Open the print workbench
   printloupe check <url-or-html-file>   Audit from the terminal or CI
   printloupe demo                       Try it on four sample documents
+  printloupe mcp                        Let an AI assistant check pages over MCP
 
 Run printloupe <command> --help for the options.
 `;

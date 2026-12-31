@@ -12,7 +12,9 @@
     "invoice",
     "chromium",
     "devtools",
-    "cli"
+    "cli",
+    "mcp",
+    "mcp-server"
   ],
   "homepage": "https://github.com/zakybimo/printloupe#readme",
   "bugs": "https://github.com/zakybimo/printloupe/issues",
@@ -57,11 +59,14 @@
   },
   "dependencies": {
     "@embedpdf/pdfium": "^2.15.1",
-    "playwright-core": "^1.66.1"
+    "@modelcontextprotocol/server": "^2.6.0",
+    "playwright-core": "^1.66.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@fontsource-variable/libre-franklin": "^6.0.1",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@playwright/test": "^1.66.1",
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^24.19.5",
