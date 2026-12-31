@@ -14,8 +14,13 @@ export interface Target {
   allows?: (url: string) => boolean;
 }
 
+export const isWebAddress = (input: string): boolean => /^https?:\/\//i.test(input);
+
+/** The path a target names if it is not a web address. Does not look at the disk. */
+export const localPath = (input: string, cwd: string): string => (/^file:/i.test(input) ? fileURLToPath(input) : resolve(cwd, input));
+
 export function resolveTarget(input: string, cwd = process.cwd()): Target {
-  if (/^https?:\/\//i.test(input)) {
+  if (isWebAddress(input)) {
     const url = parseUrl(input);
     const { href } = url;
     url.username = '';
@@ -26,7 +31,7 @@ export function resolveTarget(input: string, cwd = process.cwd()): Target {
     throw new UserError(`Cannot open ${withoutCredentials(input)}. Only http, https and local files are supported.`);
   }
 
-  const file = /^file:/i.test(input) ? fileURLToPath(input) : resolve(cwd, input);
+  const file = localPath(input, cwd);
   const stats = statSync(file, { throwIfNoEntry: false });
   if (!stats) {
     const looksLikeHost = /^(localhost|[\w-]+(\.[\w-]+)+)(:\d+)(\/|$)/i.test(input) || /^localhost(\/|$)/i.test(input);

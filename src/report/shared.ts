@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { plural } from '../audit/model.js';
 import { averageInk, inkOf } from '../core/ink.js';
 import { PAPERS } from '../core/paper.js';
-import type { AuditSummary, CheckResult, Finding, Inspection, LostContent } from '../core/types.js';
+import type { AuditSummary, CheckResult, Finding, Inspection, LostContent, PrintChanges } from '../core/types.js';
 
 export { plural };
 
@@ -46,16 +46,21 @@ export function describePatch(result: CheckResult, code = (selector: string) => 
   const changes = patch.pages
     .filter(({ before, after }) => before !== after)
     .map(({ paper, before, after }) => `${PAPERS[paper].label}: ${before} to ${plural(after, 'page')}`);
-  const { introduced, hidden, unreadable } = patch;
-  const clean = cleared === ids.length && introduced.length === 0 && hidden.length === 0 && unreadable.length === 0;
-  const sentences = [`The generated patch clears ${clean ? 'all of them' : `${cleared} of ${ids.length}`}${changes.length > 0 ? ` (${changes.join(', ')})` : ''}.`];
+  const harm = describeHarm(patch, code);
+  const clean = cleared === ids.length && harm.length === 0;
+  return [`The generated patch clears ${clean ? 'all of them' : `${cleared} of ${ids.length}`}${changes.length > 0 ? ` (${changes.join(', ')})` : ''}.`, ...harm].join(' ');
+}
+
+/** A sentence for each way in which the CSS makes the print worse. */
+export function describeHarm({ introduced, hidden, unreadable }: PrintChanges, code = (selector: string) => selector): string[] {
+  const sentences: string[] = [];
   if (introduced.length > 0) {
     sentences.push(`It adds ${plural(introduced.length, 'new problem')}: ${some(introduced.map(({ rule, selector }) => `${rule} on ${code(selector)}`))}.`);
   }
   const places = (content: LostContent[]) => some([...new Set(content.map(({ selector }) => code(selector)))]);
   if (hidden.length > 0) sentences.push(`It also hides content that printed before: ${places(hidden)}.`);
   if (unreadable.length > 0) sentences.push(`It also makes text or graphics hard to read: ${places(unreadable)}.`);
-  return sentences.join(' ');
+  return sentences;
 }
 
-const some = (names: string[]) => (names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names).join(', ');
+export const some = (names: string[]) => (names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names).join(', ');

@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LARGEST_CSS, type PreviewRequest, type WorkbenchState } from '../core/api.js';
+import { CSS_TOO_LARGE, isTooLarge, type PreviewRequest, type WorkbenchState } from '../core/api.js';
 import { UserError } from '../core/errors.js';
 import { parseMargins, parsePapers } from '../core/paper.js';
 import { encodePng } from '../pdf/png.js';
@@ -182,7 +182,7 @@ async function readPreviewRequest(request: IncomingMessage): Promise<PreviewRequ
   if (size > LARGEST_BODY) throw new HttpError(413, 'This request is too large.');
   const body = parseJson(Buffer.concat(chunks).toString());
   if (!isPreviewRequest(body)) throw new HttpError(400, 'Send the fixes to leave out as {"without": []}, or your own CSS as {"css": ""}.');
-  if (body.css !== undefined && Buffer.byteLength(body.css) > LARGEST_CSS) throw new HttpError(413, `Print CSS can be up to ${LARGEST_CSS / 1024} KB.`);
+  if (body.css !== undefined && isTooLarge(body.css)) throw new HttpError(413, CSS_TOO_LARGE);
   return body;
 }
 

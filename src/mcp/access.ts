@@ -2,7 +2,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UserError } from '../core/errors.js';
-import { resolveTarget, type Target } from '../core/target.js';
+import { isWebAddress, localPath, resolveTarget, type Target } from '../core/target.js';
 
 export interface AccessOptions {
   /** Only files in this folder can be opened. */
@@ -41,9 +41,9 @@ export function createAccess({ root: folder, remote }: AccessOptions): Access {
     root,
     target(input) {
       const outside = new UserError(`${input} is outside the folder this server may read. Start it with --root <folder> to choose another one.`);
-      const web = /^https?:\/\//i.test(input);
+      const web = isWebAddress(input);
       // Before anything touches the disk: looking up a network path already contacts its server.
-      if (!web && !named(/^file:/i.test(input) ? fileURLToPath(input) : resolve(root, input))) throw outside;
+      if (!web && !named(localPath(input, root))) throw outside;
       const target = resolveTarget(input, root);
       if (target.file && !contained(target.file)) throw outside;
       if (web && !allows(target.url)) {

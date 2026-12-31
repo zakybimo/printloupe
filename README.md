@@ -124,7 +124,7 @@ Then ask for something like "check how invoice.html prints on A4 and Letter, and
 
 The tools never change your files. They open files in the working folder, or the one given with `--root`, and pages on this computer, such as a local dev server. `--allow-remote` adds pages on other hosts. `--browser` and `--no-sandbox` work as they do for `check`.
 
-A page being checked can still load images, styles and scripts from the web, and its text reaches the assistant. Only check pages you would let the assistant read.
+The same limits hold for the page itself: frames, redirects and popups cannot open anything else, and the result says when a frame or a local file is missing for that reason. A page can still load images, styles and scripts from the web, and its text reaches the assistant. Only check pages you would let the assistant read.
 
 ## Rules
 
@@ -159,7 +159,7 @@ printloupe never guesses where a page break falls. It prints your page several t
 - Pages that need a login have to be reachable by the headless browser, for example through a local preview build.
 - printloupe checks that a patch hides nothing and leaves no text or graphics hard to read, and says so if it does. A photo or a strong gradient behind the text can fool that check, so look at the sheets.
 - It can darken text, generated content, form values and SVG labels. The lines and shapes of an SVG, a canvas and images keep their colours, so a light chart may need print colours of its own.
-- CSS you write in the workbench can be up to 64 KB. An `@import` in it has no effect, so paste the rules themselves.
+- CSS you write in the workbench, or an assistant sends over MCP, can be up to 64 KB. An `@import` in it has no effect, so paste the rules themselves.
 - A patch is a starting point. It uses the selectors it finds, so move the rules to where they belong in your stylesheet.
 
 ## From Node

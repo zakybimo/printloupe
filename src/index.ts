@@ -1,9 +1,11 @@
 export { resolveTarget, type Target } from './core/target.js';
 export { UserError } from './core/errors.js';
 export type {
+  AuditSummary,
   Box,
   CheckResult,
   CssRule,
+  CssTrial,
   Finding,
   Fragment,
   Inspection,
@@ -13,6 +15,7 @@ export type {
   PageSetup,
   PaperName,
   PatchResult,
+  PrintChanges,
   RuleId,
   Severity,
   SheetInfo,

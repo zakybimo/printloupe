@@ -3,7 +3,7 @@ export class UserError extends Error {
   override name = 'UserError';
 }
 
-/** What to tell the user about any error: a line without a stack trace or the folders of this computer. */
+/** What to tell the user: a UserError in its own words, which may name a path, and only the first line of anything else. */
 export function errorMessage(error: unknown): string {
   if (error instanceof UserError) return error.message;
   return withoutFolders(error instanceof Error ? error.message : String(error));

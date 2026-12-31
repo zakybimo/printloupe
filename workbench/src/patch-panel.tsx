@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { LARGEST_CSS, type Preview, type View } from '../../src/core/api.js';
+import { isTooLarge, LARGEST_CSS, type Preview, type View } from '../../src/core/api.js';
 import { averageInk } from '../../src/core/ink.js';
 import { PAPERS } from '../../src/core/paper.js';
 import type { LostContent } from '../../src/core/types.js';
@@ -43,7 +43,7 @@ export function PatchPanel({ base, preview, proof, onProof, backgrounds, shortcu
   const hasFixes = fixes.length > 0 || base.papers.some(({ findings }) => findings.some(({ fix }) => fix)) || base.crossPaper.some(({ fix }) => fix);
   const byHand = custom !== null || !hasFixes;
   const usable = Boolean(preview?.css.trim());
-  const tooLarge = new TextEncoder().encode(css).length > LARGEST_CSS;
+  const tooLarge = isTooLarge(css);
   const canApply = draft !== null && draft.trim() !== '' && !tooLarge;
   const subject = custom === null ? 'This patch' : 'This CSS';
 

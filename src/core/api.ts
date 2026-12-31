@@ -33,6 +33,8 @@ export interface PreviewRequest {
 
 /** In bytes of UTF-8. */
 export const LARGEST_CSS = 64 * 1024;
+export const CSS_TOO_LARGE = `Print CSS can be up to ${LARGEST_CSS / 1024} KB.`;
+export const isTooLarge = (css: string): boolean => new TextEncoder().encode(css).length > LARGEST_CSS;
 
 export interface Preview extends View {
   css: string;

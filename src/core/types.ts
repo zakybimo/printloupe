@@ -91,19 +91,23 @@ export interface LostContent {
   text: string;
 }
 
-export interface PatchResult {
+/** How the page prints with some CSS, compared with the page as it is. */
+export interface PrintChanges {
+  /** Problems that only exist with the CSS. */
+  introduced: Finding[];
+  /** Content that printed without the CSS and is missing with it. */
+  hidden: LostContent[];
+  /** Text and graphics that the CSS leaves in a colour too close to their background. */
+  unreadable: LostContent[];
+  pages: { paper: PaperName; before: number; after: number }[];
+}
+
+export interface PatchResult extends PrintChanges {
   css: string;
   /** Problems the first version of the patch caused by moving content, already handled in `css`. */
   followUps: Finding[];
   /** Finding ids still reported after rendering with the patch. */
   remaining: string[];
-  /** Problems that only exist with the patch. */
-  introduced: Finding[];
-  /** Content that printed without the patch and is missing with it. */
-  hidden: LostContent[];
-  /** Text and graphics that the patch leaves in a colour too close to their background. */
-  unreadable: LostContent[];
-  pages: { paper: PaperName; before: number; after: number }[];
 }
 
 export interface AuditSummary {
@@ -122,7 +126,7 @@ export interface CheckResult extends AuditSummary {
 }
 
 /** The page printed with CSS from outside, and how that differs from the page as it is. */
-export interface CssTrial extends AuditSummary, Pick<PatchResult, 'introduced' | 'hidden' | 'unreadable' | 'pages'> {
+export interface CssTrial extends AuditSummary, PrintChanges {
   /** Problems the CSS solves. */
   cleared: Finding[];
 }

@@ -8,8 +8,12 @@ export const PAPERS: Record<PaperName, { label: string; widthMm: number; heightM
   thermal: { label: 'Thermal 80mm', widthMm: 80, heightMm: 200 },
 };
 
+export const PAPER_NAMES = Object.keys(PAPERS) as PaperName[];
+
 const SHEET_MARGINS: Record<MarginName, number> = { none: 0, narrow: 5, default: 10, wide: 25 };
 const ROLL_MARGINS: Record<MarginName, number> = { none: 0, narrow: 2, default: 4, wide: 8 };
+
+export const MARGIN_NAMES = Object.keys(SHEET_MARGINS) as MarginName[];
 
 export function resolveSetup(request: SetupRequest): PageSetup {
   const { paper, margins = 'default' } = request;

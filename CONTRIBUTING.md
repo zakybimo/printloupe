@@ -18,8 +18,8 @@ To work on the workbench with live reload, run `node dist/bin.js demo --no-open`
 | Command | Covers |
 | --- | --- |
 | `pnpm test:unit` | Pure logic, no browser |
-| `pnpm test:integration` | Rules, patches, CLI and server against real Chromium |
-| `pnpm test:e2e` | The built CLI as a process, and the workbench in a browser. Run `pnpm build` first |
+| `pnpm test:integration` | Rules, patches, CLI, server and MCP tools against real Chromium |
+| `pnpm test:e2e` | The built CLI and MCP server as processes, and the workbench in a browser. Run `pnpm build` first |
 | `pnpm verify` | Everything CI runs |
 
 Browser behaviour is never mocked. If a rule depends on how Chromium breaks a page, its test has to print that page.

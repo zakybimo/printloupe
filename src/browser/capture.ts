@@ -5,6 +5,7 @@ import type { Box, Fragment, PageSetup, SheetInfo } from '../core/types.js';
 import type { PdfEngine } from '../pdf/pdfium.js';
 import { inkPercent, type Raster } from '../pdf/raster.js';
 import type { Capture } from './captured.js';
+import { applyLimits, type Limits } from './limits.js';
 import { addSentinels, applyCss, collectFacts, paintProbe, PROBE_CSS, removeSentinels, settleAnimations, STILL_CSS } from './inpage.js';
 
 export interface CaptureRequest {
@@ -15,6 +16,8 @@ export interface CaptureRequest {
   patchCss: string;
   /** Milliseconds for the whole capture. */
   deadline?: number;
+  /** Stops the capture when nobody waits for it any more. */
+  signal?: AbortSignal | undefined;
 }
 
 /** A sheet before its ink is measured. */
@@ -31,10 +34,14 @@ const PX_TO_PT = 0.75;
 const MM_TO_PT = 72 / 25.4;
 
 export async function capture(request: CaptureRequest): Promise<Capture> {
-  const { browser, target, deadline = DEADLINE } = request;
+  const { browser, target, deadline = DEADLINE, signal } = request;
+  signal?.throwIfAborted();
   const context = await browser.newContext({ viewport: VIEWPORT, bypassCSP: true });
   let timer: NodeJS.Timeout | undefined;
+  let stop = () => {};
   const late = new Promise<never>((_, fail) => {
+    stop = () => fail(new UserError(`Stopped printing ${target.shown}.`));
+    signal?.addEventListener('abort', stop, { once: true });
     const message = `${target.shown} was not done after ${deadline / 1000} seconds. A script on the page may never stop.`;
     timer = setTimeout(() => fail(new UserError(message)), deadline);
   });
@@ -45,17 +52,28 @@ export async function capture(request: CaptureRequest): Promise<Capture> {
     throw new UserError(`Chromium crashed while printing ${target.shown}. The page may need more memory than it can get.`);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
     await context.close();
   }
 }
 
-async function measure(context: BrowserContext, { engine, target, setup, patchCss }: CaptureRequest): Promise<Capture> {
+async function measure(context: BrowserContext, request: CaptureRequest): Promise<Capture> {
   const page = await context.newPage();
+  const limits = await applyLimits(page, request.target);
+  try {
+    return await measurePage(page, limits, request);
+  } catch (error) {
+    // Leaving the page breaks whatever was running on it, and is the better explanation.
+    limits.check();
+    throw error;
+  }
+}
+
+async function measurePage(page: Page, limits: Limits, { engine, target, setup, patchCss }: CaptureRequest): Promise<Capture> {
   const files = new Set<string>();
   page.on('request', (request) => {
     if (request.url().startsWith('file:')) files.add(request.url());
   });
-  const limits = await limit(page, target);
   await load(page, target);
   limits.check();
   await page.evaluate(applyCss, STILL_CSS);
@@ -85,11 +103,7 @@ async function measure(context: BrowserContext, { engine, target, setup, patchCs
   limits.check();
 
   const shrunk = scale < 0.995 && overflow > 1;
-  const notices: string[] = [];
-  if (limits.refused.size > 0) {
-    const [files, were] = limits.refused.size === 1 ? ['file', 'was'] : ['files', 'were'];
-    notices.push(`${limits.refused.size} local ${files} outside the allowed folder ${were} not loaded, so the page may look different.`);
-  }
+  const notices = limits.notices();
   if (probe.length !== outlines.length) {
     notices.push('A script on the page changed its layout while it was being measured, so finding positions are approximate.');
   }
@@ -134,35 +148,6 @@ async function setsPageSize(page: Page, engine: PdfEngine, { widthPt, heightPt }
 function marginsDiffer({ printable, widthPt, heightPt }: Outline, { marginMm }: PageSetup): boolean {
   const { x, y, width, height } = printable;
   return [x, y, widthPt - x - width, heightPt - y - height].some((margin) => Math.abs(margin - marginMm * MM_TO_PT) > 3);
-}
-
-/** Holds the page to what its target allows. A redirect cannot be stopped on the way, so `check` refuses where it ended. */
-async function limit(page: Page, { allows, shown }: Target): Promise<{ refused: Set<string>; check(): void }> {
-  const refused = new Set<string>();
-  let strayed: string | null = null;
-  if (allows) {
-    page.on('framenavigated', (frame) => {
-      if (frame === page.mainFrame() && !allows(frame.url())) strayed ??= frame.url();
-    });
-    await page.route(
-      () => true,
-      (route, request) => {
-        const url = request.url();
-        const local = url.startsWith('file:');
-        const leaves = request.isNavigationRequest() && request.frame() === page.mainFrame();
-        if ((!local && !leaves) || allows(url)) return route.continue();
-        if (leaves) strayed ??= url;
-        else refused.add(url);
-        return route.abort('accessdenied');
-      },
-    );
-  }
-  return {
-    refused,
-    check() {
-      if (strayed) throw new UserError(`${shown} moved on to ${URL.parse(strayed)?.host || 'another page'}, which may not be opened.`);
-    },
-  };
 }
 
 async function load(page: Page, target: Target): Promise<void> {

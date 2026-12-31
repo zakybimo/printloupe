@@ -8,7 +8,7 @@ import { defaultSearch, findBrowser } from './browser/detect.js';
 import { UserError } from './core/errors.js';
 import { resolveSetup } from './core/paper.js';
 import type { Target } from './core/target.js';
-import type { AuditSummary, CheckResult, CssTrial, Finding, Inspection, MarginName, Orientation, PaperName, PatchResult } from './core/types.js';
+import type { AuditSummary, CheckResult, CssTrial, Finding, Inspection, MarginName, Orientation, PaperName, PrintChanges } from './core/types.js';
 import { buildPatch } from './patch.js';
 import { PdfEngine } from './pdf/pdfium.js';
 import { losses, type Losses } from './verify.js';
@@ -25,6 +25,8 @@ export interface AuditRequest {
   papers: PaperName[];
   orientation?: Orientation;
   margins?: MarginName;
+  /** Stops the audit when nobody waits for it any more. */
+  signal?: AbortSignal;
 }
 
 export interface Render {
@@ -72,11 +74,11 @@ export class Session {
   }
 
   async audit(target: Target, request: AuditRequest, patchCss = ''): Promise<Audit> {
-    const { papers, orientation = 'portrait', margins = 'default' } = request;
+    const { papers, orientation = 'portrait', margins = 'default', signal } = request;
     const { browser, engine } = this;
     const renders = await Promise.all(
       papers.map(async (paper): Promise<Render> => {
-        const result = await capture({ browser, engine, target, setup: resolveSetup({ paper, orientation, margins }), patchCss });
+        const result = await capture({ browser, engine, target, setup: resolveSetup({ paper, orientation, margins }), patchCss, signal });
         const { setup, sheets, scale, notices } = result;
         return { capture: result, inspection: { setup, sheets, scale, notices, findings: audit(result) } };
       }),
@@ -167,7 +169,7 @@ export function lossesBetween(before: Audit, after: Audit, deadline = DEADLINE):
   return { hidden: all.flatMap(({ hidden }) => hidden), unreadable: all.flatMap(({ unreadable }) => unreadable) };
 }
 
-function changesBetween(before: Audit, after: Audit): Pick<PatchResult, 'introduced' | 'hidden' | 'unreadable' | 'pages'> {
+function changesBetween(before: Audit, after: Audit): PrintChanges {
   return {
     introduced: introducedBy(allFindings(before), after),
     ...lossesBetween(before, after),

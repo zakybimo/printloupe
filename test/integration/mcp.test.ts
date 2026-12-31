@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import type { Browser } from 'playwright-core';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { PAPERS } from '../../src/core/paper.js';
 import { createAccess } from '../../src/mcp/access.js';
 import { createMcpServer } from '../../src/mcp/server.js';
 import { Session } from '../../src/session.js';
@@ -15,6 +17,9 @@ let session: Session;
 let client: Client;
 let site: Server;
 let origin: string;
+/** The same site under a name that does not count as this computer, because of the dot. */
+let refused: string;
+let reached: string[] = [];
 
 const connect = async (start: () => Promise<Session>, root: string) => {
   const [near, far] = InMemoryTransport.createLinkedPair();
@@ -33,12 +38,14 @@ beforeAll(async () => {
   await writeFile(join(folder, 'invoice.html'), await readFile('samples/invoice.html'));
   await writeFile(join(folder, 'clean.html'), '<!doctype html><title>t</title><p>Fine</p>');
   site = createServer((request, response) => {
-    // With the dot it is a host the server does not know, and still one that answers.
-    if (request.url === '/away') return response.writeHead(302, { location: `http://localhost.:${(site.address() as AddressInfo).port}/` }).end();
+    if (request.headers.host!.startsWith('localhost.')) reached.push(request.url!);
+    else if (request.url === '/away') return response.writeHead(302, { location: `${refused}/landed` }).end();
     return response.setHeader('content-type', 'text/html').end('<!doctype html><title>t</title><p>Served</p>');
   }).listen(0, '127.0.0.1');
   await new Promise((done) => site.once('listening', done));
-  origin = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+  const { port } = site.address() as AddressInfo;
+  origin = `http://127.0.0.1:${port}`;
+  refused = `http://localhost.:${port}`;
   session = await Session.start();
   client = await connect(() => Promise.resolve(session), folder);
 });
@@ -86,18 +93,29 @@ test('check_print passes a clean page on the papers asked for', async () => {
   expect(text).not.toContain('```css');
 });
 
-test('check_print shortens a very long list of findings', async () => {
+test('check_print shortens a long list of findings without hiding a rule', async () => {
   const wide = Array.from({ length: 60 }, (_, i) => `<div id="w${i}" style="width:4000px;height:4px;border:1px solid">x</div>`).join('');
-  await writeFile(join(folder, 'many.html'), `<!doctype html><title>t</title>${wide}`);
+  await writeFile(join(folder, 'many.html'), `<!doctype html><title>t</title>${wide}<nav>Menu</nav>`);
   const { text } = await call('check_print', { target: 'many.html' });
-  expect(text.match(/horizontal-overflow/g)!.length).toBeLessThanOrEqual(30);
-  expect(text).toMatch(/\d+ more findings are not listed/);
+  expect(text.match(/^ +error +horizontal-overflow/gm)!.length).toBeLessThan(40);
+  expect(text).toContain('fixed-chrome-leak');
+  expect(text).toMatch(/\d+ more findings are not listed: \d+ horizontal-overflow\./);
+});
+
+test('a page with endless names cannot flood the result', async () => {
+  await writeFile(join(folder, 'names.html'), `<!doctype html><title>t</title><nav class="${'a'.repeat(200_000)}">Menu</nav>`);
+  const checked = await call('check_print', { target: 'names.html' });
+  expect(checked.text).toContain('fixed-chrome-leak');
+  expect(checked.text).toMatch(/The patch is \d+ KB, which is too long to show here/);
+  const tried = await call('try_css', { target: 'names.html', css: 'nav{display:none}' });
+  const missing = await call('check_print', { target: `${'b'.repeat(100_000)}.html` });
+  for (const { text } of [checked, tried, missing]) expect(text.length).toBeLessThan(5000);
 });
 
 test('try_css says what the CSS clears and what is left', async () => {
   const { isError, text } = await call('try_css', { target: 'invoice.html', css: '@media print{.items tr{break-inside:avoid}}' });
   expect(isError).toBe(false);
-  expect(text).toMatch(/Cleared: .*split-element on \.items tbody tr/);
+  expect(text).toContain('The CSS clears split-element on .items tbody tr.');
   expect(text).toMatch(/warn +background-loss/);
   expect(text).not.toMatch(/error +split-element/);
 });
@@ -106,9 +124,9 @@ test('try_css reports pages, new problems and lost content', async () => {
   const added = await call('try_css', { target: 'clean.html', css: 'p{height:1500px;border:1px solid}' });
   expect(added.text).toContain('Pages: A4 1 to 2.');
   const hidden = await call('try_css', { target: 'clean.html', css: 'p{display:none}' });
-  expect(hidden.text).toMatch(/Hides content that printed before: body > p/);
+  expect(hidden.text).toContain('It also hides content that printed before: body > p.');
   const wide = await call('try_css', { target: 'clean.html', css: 'p{width:4000px;border:1px solid}' });
-  expect(wide.text).toMatch(/New problems: horizontal-overflow on body > p/);
+  expect(wide.text).toContain('It adds 1 new problem: horizontal-overflow on body > p.');
 });
 
 test('try_css refuses CSS that is empty or too large', async () => {
@@ -167,13 +185,67 @@ test('a page cannot show files outside the root, and the result says they are mi
   expect(free.renders[0]!.inspection.sheets[0]!.inkPercent).toBeGreaterThan(20);
 });
 
-test('a page cannot send the browser to a remote site', async () => {
+test('a page cannot send the browser to a remote site, and that site is never contacted', async () => {
+  reached = [];
+  const message = 'moved on to localhost.:';
   const redirected = await call('view_sheet', { target: `${origin}/away` });
   expect(redirected).toMatchObject({ isError: true, image: undefined });
-  expect(redirected.text).toContain('may not be opened');
-  await writeFile(join(folder, 'leave.html'), '<!doctype html><title>t</title><p>Here</p><script>location.href="http://192.0.2.1/"</script>');
-  const scripted = await call('view_sheet', { target: 'leave.html' });
-  expect(scripted).toMatchObject({ isError: true, text: 'leave.html moved on to 192.0.2.1, which may not be opened.' });
+  expect(redirected.text).toContain(message);
+  for (const [name, script] of [['leave', 'GO'], ['late', 'onbeforeprint=()=>{GO}']] as const) {
+    await writeFile(join(folder, `${name}.html`), `<!doctype html><title>t</title><p>Here</p><script>${script.replace('GO', `location.href="${refused}/"`)}</script>`);
+    const scripted = await call('view_sheet', { target: `${name}.html` });
+    expect(scripted, name).toMatchObject({ isError: true });
+    expect(scripted.text, name).toContain(message);
+  }
+  expect(reached).toEqual([]);
+});
+
+test('a page cannot show a remote site in a frame, and the result says it is missing', async () => {
+  reached = [];
+  const frame = (url: string) => `<iframe src="${url}" style="width:300px;height:300px"></iframe>`;
+  await writeFile(join(folder, 'frames.html'), `<!doctype html><title>t</title>${frame(`${refused}/direct`)}${frame(`${origin}/away`)}${frame(`${origin}/`)}`);
+  const { isError, text } = await call('view_sheet', { target: 'frames.html' });
+  expect(isError).toBe(false);
+  expect(text).toContain('2 frames from other hosts were not loaded');
+  expect(reached).toEqual([]);
+});
+
+test('a popup opens nothing', async () => {
+  reached = [];
+  const { browser } = session as unknown as { browser: Browser };
+  const open = browser.newContext.bind(browser);
+  const opened: string[] = [];
+  const spy = vi.spyOn(browser, 'newContext').mockImplementation(async (options) => {
+    const context = await open(options);
+    context.on('response', (response) => opened.push(response.url()));
+    context.on('requestfinished', (request) => opened.push(request.url()));
+    return context;
+  });
+  const secret = pathToFileURL(join(folder, '..', 'secret.html')).href;
+  await writeFile(join(folder, 'popup.html'), `<!doctype html><title>t</title><p>x</p><script>for(const url of ["${secret}","${refused}/","${origin}/away"])window.open(url)</script>`);
+  const { isError } = await call('view_sheet', { target: 'popup.html' });
+  spy.mockRestore();
+  expect(isError).toBe(false);
+  expect(new Set(opened)).toEqual(new Set([pathToFileURL(join(folder, 'popup.html')).href]));
+  expect(reached).toEqual([]);
+});
+
+test('a cancelled call stops printing', async () => {
+  const { browser } = session as unknown as { browser: Browser };
+  await writeFile(join(folder, 'endless.html'), '<!doctype html><title>t</title><p>x</p><script>onload=()=>setTimeout(()=>{for(;;);})</script>');
+  const cancel = new AbortController();
+  const pending = client.callTool({ name: 'check_print', arguments: { target: 'endless.html' } }, { signal: cancel.signal });
+  const failed = expect(pending).rejects.toThrow();
+  await vi.waitFor(() => expect(browser.contexts()).toHaveLength(1), 5000);
+  cancel.abort();
+  await failed;
+  await vi.waitFor(() => expect(browser.contexts()).toHaveLength(0), 5000);
+});
+
+test('every paper the CLI knows is offered', async () => {
+  const { tools } = await client.listTools();
+  const { papers } = tools[0]!.inputSchema.properties as { papers: { items: { enum: string[] } } };
+  expect(papers.items.enum).toEqual(Object.keys(PAPERS));
 });
 
 test('arguments that do not fit the schema come back as an error the model can read', async () => {
