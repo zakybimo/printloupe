@@ -52,15 +52,15 @@ export function describePatch(result: CheckResult, code = (selector: string) => 
 }
 
 /** A sentence for each way in which the CSS makes the print worse. */
-export function describeHarm({ introduced, hidden, unreadable }: PrintChanges, code = (selector: string) => selector): string[] {
+export function describeHarm({ introduced, hidden, unreadable }: PrintChanges, code = (selector: string) => selector, most = 4): string[] {
   const sentences: string[] = [];
   if (introduced.length > 0) {
-    sentences.push(`It adds ${plural(introduced.length, 'new problem')}: ${some(introduced.map(({ rule, selector }) => `${rule} on ${code(selector)}`))}.`);
+    sentences.push(`It adds ${plural(introduced.length, 'new problem')}: ${shortList(introduced.map(({ rule, selector }) => `${rule} on ${code(selector)}`), most)}.`);
   }
-  const places = (content: LostContent[]) => some([...new Set(content.map(({ selector }) => code(selector)))]);
+  const places = (content: LostContent[]) => shortList([...new Set(content.map(({ selector }) => code(selector)))], most);
   if (hidden.length > 0) sentences.push(`It also hides content that printed before: ${places(hidden)}.`);
   if (unreadable.length > 0) sentences.push(`It also makes text or graphics hard to read: ${places(unreadable)}.`);
   return sentences;
 }
 
-export const some = (names: string[]) => (names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names).join(', ');
+export const shortList = (names: string[], most: number): string => (names.length > most ? [...names.slice(0, most - 1), `${names.length - most + 1} more`] : names).join(', ');

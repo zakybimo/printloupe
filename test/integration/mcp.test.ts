@@ -40,7 +40,13 @@ beforeAll(async () => {
   site = createServer((request, response) => {
     if (request.headers.host!.startsWith('localhost.')) reached.push(request.url!);
     else if (request.url === '/away') return response.writeHead(302, { location: `${refused}/landed` }).end();
-    return response.setHeader('content-type', 'text/html').end('<!doctype html><title>t</title><p>Served</p>');
+    const pages: Record<string, string> = {
+      '/nests': `<iframe src="${refused}/nested"></iframe>`,
+      '/moves': `<script>location.href="${refused}/moved"</script>`,
+      '/nests-redirect': '<iframe src="/away"></iframe>',
+      '/moves-redirect': '<script>location.href="/away"</script>',
+    };
+    return response.setHeader('content-type', 'text/html').end(`<!doctype html><title>t</title><p>Served</p>${pages[request.url!] ?? ''}`);
   }).listen(0, '127.0.0.1');
   await new Promise((done) => site.once('listening', done));
   const { port } = site.address() as AddressInfo;
@@ -129,6 +135,14 @@ test('try_css reports pages, new problems and lost content', async () => {
   expect(wide.text).toContain('It adds 1 new problem: horizontal-overflow on body > p.');
 });
 
+test('a long name does not push the warning about lost content out of the result', async () => {
+  const name = 'n'.repeat(3000);
+  await writeFile(join(folder, 'long.html'), `<!doctype html><title>t</title><p class="${name}">x</p><p id="b">y</p>`);
+  const { text } = await call('try_css', { target: 'long.html', css: `.${name}{width:4000px;border:1px solid}#b{display:none}` });
+  expect(text).toContain('It also hides content that printed before: #b.');
+  expect(text.length).toBeLessThan(3000);
+});
+
 test('try_css refuses CSS that is empty or too large', async () => {
   expect(await call('try_css', { target: 'clean.html', css: ' ' })).toMatchObject({ isError: true });
   const large = await call('try_css', { target: 'clean.html', css: `/*${'é'.repeat(33_000)}*/` });
@@ -210,6 +224,21 @@ test('a page cannot show a remote site in a frame, and the result says it is mis
   expect(reached).toEqual([]);
 });
 
+test.each(['nests', 'moves'])('a frame of another site that %s a remote page does not contact it', async (name) => {
+  reached = [];
+  await writeFile(join(folder, `${name}.html`), `<!doctype html><title>t</title><iframe src="${origin}/${name}"></iframe>`);
+  expect((await call('view_sheet', { target: `${name}.html` })).text).toContain('1 frame from another host was not loaded');
+  expect(reached).toEqual([]);
+});
+
+// Chromium has sent the request by the time printloupe hears of it, so all it can do is keep the result back.
+test.each(['nests-redirect', 'moves-redirect'])('a frame of another site cannot show a remote page through a redirect: %s', async (name) => {
+  await writeFile(join(folder, `${name}.html`), `<!doctype html><title>t</title><iframe src="${origin}/${name}"></iframe>`);
+  const { image, text } = await call('view_sheet', { target: `${name}.html` });
+  expect(image).toBeUndefined();
+  expect(text).toContain('moved on to localhost.:');
+});
+
 test('a popup opens nothing', async () => {
   reached = [];
   const { browser } = session as unknown as { browser: Browser };
@@ -241,6 +270,16 @@ test('a cancelled call stops printing', async () => {
   await failed;
   await vi.waitFor(() => expect(browser.contexts()).toHaveLength(0), 5000);
 });
+
+test('a call that is cancelled before its page opens stops as well', async () => {
+  const { browser } = session as unknown as { browser: Browser };
+  const cancel = new AbortController();
+  const target = createAccess({ root: folder, remote: false }).target('endless.html');
+  const pending = session.audit(target, { papers: ['a4'], signal: cancel.signal });
+  cancel.abort();
+  await expect(pending).rejects.toThrow('Stopped printing endless.html.');
+  await vi.waitFor(() => expect(browser.contexts()).toHaveLength(0), 5000);
+}, 20_000);
 
 test('every paper the CLI knows is offered', async () => {
   const { tools } = await client.listTools();

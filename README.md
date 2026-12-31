@@ -124,7 +124,7 @@ Then ask for something like "check how invoice.html prints on A4 and Letter, and
 
 The tools never change your files. They open files in the working folder, or the one given with `--root`, and pages on this computer, such as a local dev server. `--allow-remote` adds pages on other hosts. `--browser` and `--no-sandbox` work as they do for `check`.
 
-The same limits hold for the page itself: frames, redirects and popups cannot open anything else, and the result says when a frame or a local file is missing for that reason. A page can still load images, styles and scripts from the web, and its text reaches the assistant. Only check pages you would let the assistant read.
+The same limits hold for the page itself: frames, redirects and popups cannot show anything else, and the result says when a frame or a local file is missing for that reason. A page can still load images, styles and scripts from the web, and its text reaches the assistant. Only check pages you would let the assistant read.
 
 ## Rules
 

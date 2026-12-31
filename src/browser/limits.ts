@@ -28,13 +28,14 @@ export async function applyLimits(page: Page, { allows, shown }: Target): Promis
         const frame = frameOf(request);
         if (frame?.page() !== page) return route.abort('accessdenied');
         const url = request.url();
-        if (!url.startsWith('file:') || allows(url)) return route.continue();
-        refuse(url, request.isNavigationRequest() && frame === page.mainFrame());
+        const opens = request.isNavigationRequest();
+        if (!(opens || url.startsWith('file:')) || allows(url)) return route.continue();
+        refuse(url, opens && frame === page.mainFrame());
         return route.abort('accessdenied');
       },
     );
 
-    // Playwright follows redirects without asking its routes. Chromium pauses for each of them, in frames as well.
+    // Playwright follows redirects without asking its routes. Chromium pauses for each of them, also while it loads a frame.
     const chromium = await page.context().newCDPSession(page);
     const { frameTree } = await chromium.send('Page.getFrameTree');
     chromium.on('Fetch.requestPaused', ({ requestId, request, frameId }) => {
@@ -46,7 +47,7 @@ export async function applyLimits(page: Page, { allows, shown }: Target): Promis
     });
     await chromium.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document' }] });
 
-    // In case a document gets past both: its content must not be reported.
+    // A redirect inside a frame of another site gets past both, so what it shows must not be reported.
     page.on('framenavigated', (frame) => {
       if (/^(?:https?|file):/.test(frame.url()) && !allows(frame.url())) strayed ??= frame.url();
     });

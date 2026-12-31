@@ -10,7 +10,7 @@ export interface Target {
   shown: string;
   /** Absolute path when the target is a local file. */
   file: string | null;
-  /** Limits the local files the page can load and the pages it can move on to. Without it there are none. */
+  /** Limits the local files and the documents the page can load, in frames as well. Without it there are no limits. */
   allows?: (url: string) => boolean;
 }
 

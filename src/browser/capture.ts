@@ -42,6 +42,8 @@ export async function capture(request: CaptureRequest): Promise<Capture> {
   const late = new Promise<never>((_, fail) => {
     stop = () => fail(new UserError(`Stopped printing ${target.shown}.`));
     signal?.addEventListener('abort', stop, { once: true });
+    // Opening the context took a moment, and an old abort is not announced again.
+    if (signal?.aborted) stop();
     const message = `${target.shown} was not done after ${deadline / 1000} seconds. A script on the page may never stop.`;
     timer = setTimeout(() => fail(new UserError(message)), deadline);
   });
