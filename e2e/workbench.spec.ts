@@ -616,6 +616,21 @@ test('p and c switch between the three proofs', async ({ page, demo }) => {
   }
 });
 
+test('the loupe follows the pointer from the moment it is there', async ({ page, demo }) => {
+  await open(page, demo);
+  await page.evaluate(() => {
+    new MutationObserver((_, observer) => {
+      const sheet = document.querySelector('.lens-area')?.parentElement;
+      if (!sheet) return;
+      observer.disconnect();
+      const { left, top } = sheet.getBoundingClientRect();
+      sheet.dispatchEvent(new PointerEvent('pointermove', { clientX: left + 60, clientY: top + 60 }));
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.keyboard.press('l');
+  await expect(page.getByTestId('lens')).toBeVisible();
+});
+
 test('the loupe shows both sides at the divider, and stays while it is dragged', async ({ page, demo }) => {
   await open(page, demo);
   await proof(page, 'Compare');
@@ -749,7 +764,7 @@ test('letters typed into the CSS are not shortcuts, and Escape still closes the 
   await expect(editor(page)).toHaveValue(/@media print/);
   await page.keyboard.press('l');
   await editor(page).focus();
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('jklbpcg');
   await expect(editor(page)).toHaveValue('jklbpcg');
   await expect(page.getByRole('radio', { name: 'Original' })).toBeChecked();

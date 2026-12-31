@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 const MAGNIFICATION = 3;
 const DIAMETER = 230;
@@ -29,8 +29,8 @@ export function Lens({ page, layers, split = 100, widthMm, heightMm }: Props) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const place = (x: number, y: number) => setAt({ x: Math.min(widthMm, Math.max(0, x)), y: Math.min(heightMm, Math.max(0, y)) });
 
-  // On the whole sheet, because the divider lies on top of this area.
-  useEffect(() => {
+  // On the whole sheet, because the divider lies on top of this area. Before the first paint, so no movement is missed.
+  useLayoutEffect(() => {
     const sheet = area.current!.parentElement!;
     const follow = (event: PointerEvent) => {
       const box = area.current!.getBoundingClientRect();
