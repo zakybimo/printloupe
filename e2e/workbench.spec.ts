@@ -220,7 +220,9 @@ test('a sheet says that it is loading instead of looking blank', async ({ page, 
     await held;
     await route.continue();
   });
-  await open(page, demo);
+  // The load event waits for the image that is being held.
+  await page.goto(demo, { waitUntil: 'domcontentloaded' });
+  await ready(page);
   await expect(page.getByText('Drawing page 1')).toBeVisible();
   release();
   await expect(page.getByText('Drawing page 1')).toHaveCount(0);
@@ -660,6 +662,7 @@ test('grayscale filters the prints and nothing else', async ({ page, demo }) => 
   await page.getByRole('checkbox', { name: 'Grayscale' }).check();
   expect(await filtered()).toEqual(['IMG', 'IMG', 'IMG']);
   await page.keyboard.press('l');
+  await expect(page.getByRole('button', { name: 'Loupe' })).toHaveAttribute('aria-pressed', 'true');
   await sheets(page).first().hover({ position: { x: 60, y: 60 }, force: true });
   await expect.poll(filtered).toEqual(['IMG', 'lens-layer', 'IMG', 'IMG']);
   await page.keyboard.press('g');

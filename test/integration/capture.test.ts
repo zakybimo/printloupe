@@ -246,7 +246,8 @@ test('fonts and images that only the patch asks for are printed', async () => {
     setTimeout(() => response.end(url === '/font' ? font : png), 400);
   });
   const result = await open(site.url, '@media print { @font-face { font-family: Late; src: url(/font) } .a { font-family: Late } .b { background: url(/image) } }');
-  expect(Buffer.from(result.pdf.on).includes('Libre-Franklin')).toBe(true);
+  // Each platform spells the name its own way.
+  expect(Buffer.from(result.pdf.on).toString('latin1')).toMatch(/Libre-?Franklin/);
   expect(result.sheets[0]!.inkPercent).toBeGreaterThan(20);
   site.close();
 });

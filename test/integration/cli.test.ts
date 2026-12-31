@@ -91,9 +91,12 @@ test.concurrent('--html writes a self-contained, escaped report that prints clea
   expect(html).toContain('src="data:image/png;base64,');
   expect(html).not.toMatch(/(?:src|href)="https?:/);
   expect(html).toContain('#a\\&amp;b');
-  const self = await cli('check', 'report.html', '--fail-on', 'warn', '--paper', 'a4,letter');
-  expect(self.out).toContain('No print problems found.');
-  expect(self.code).toBe(0);
+  // One paper at a time, because the fonts of the computer decide whether it fits on one Letter page.
+  for (const paper of ['a4', 'letter']) {
+    const self = await cli('check', 'report.html', '--fail-on', 'warn', '--paper', paper);
+    expect(self.out).toContain('No print problems found.');
+    expect(self.code).toBe(0);
+  }
 });
 
 test.concurrent('no report format repeats the credentials of the page', async () => {
