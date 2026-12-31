@@ -1,6 +1,6 @@
 # printloupe v0.1.0 design
 
-Source of intent: [`PROJECT_BRIEF.md`](../PROJECT_BRIEF.md). This document records how it gets built and why.
+This document records how printloupe is built and why.
 
 ## Intent
 
